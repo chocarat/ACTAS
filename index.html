@@ -32,6 +32,7 @@ button.sec{background:#e3e8ef;color:#1f4e79}button.red{background:#b3261e}button
 const ROLES=['Promotor','Contrata','Proyecto','Dirección de obra','Dirección de la ejecución','Coordinador de seguridad y salud','Responsable municipal / técnicos municipales','Otros'];
 const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','Georgia','Segoe UI'];
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5};
+const TITULO='ACTA DE VISITA DE OBRA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -137,6 +138,7 @@ async function generar(){const b=document.querySelector('.bar button');const t=b
   b.textContent=t}
 async function generar0(){
   const a=A(),o=obraOf(a),st=S.studio,F=S.fmt,d=docx,W=10206,font=F.font,sz=Math.round(F.size*2);
+  const AL=d.AlignmentType;
   const fill=(o.color||'#d9d9d9').replace('#','').toUpperCase();
   const lum=parseInt(fill.slice(0,2),16)*.299+parseInt(fill.slice(2,4),16)*.587+parseInt(fill.slice(4,6),16)*.114;
   const fc=lum<140?'FFFFFF':'000000';
@@ -144,22 +146,23 @@ async function generar0(){
   const nb={style:d.BorderStyle.NONE,size:0,color:'FFFFFF'},noB={top:nb,bottom:nb,left:nb,right:nb,insideHorizontal:nb,insideVertical:nb};
   const tx=(t,x={})=>new d.TextRun({text:t,bold:x.b,size:x.s||sz,color:x.c,font});
   const pp=(t,x={})=>String(t||'').split('\n').map(l=>new d.Paragraph({spacing:{after:x.after==null?60:x.after},alignment:x.al,children:[tx(l,x)]}));
-  const cell=(kids,w,x={})=>new d.TableCell({width:{size:w,type:d.WidthType.DXA},shading:x.fill?{type:d.ShadingType.CLEAR,fill:x.fill,color:'auto'}:undefined,margins:{top:60,bottom:60,left:110,right:110},verticalAlign:x.va,children:kids});
+  const cell=(kids,w,x={})=>new d.TableCell({width:{size:w,type:d.WidthType.DXA},columnSpan:x.span,shading:x.fill?{type:d.ShadingType.CLEAR,fill:x.fill,color:'auto'}:undefined,margins:{top:60,bottom:60,left:110,right:110},verticalAlign:x.va,children:kids});
   const row=cs=>new d.TableRow({cantSplit:true,children:cs});
   const table=(rows,cols,b)=>new d.Table({width:{size:W,type:d.WidthType.DXA},columnWidths:cols,borders:b||borders,rows});
   const title=(t,brk)=>new d.Paragraph({pageBreakBefore:!!brk,keepNext:true,spacing:{before:240,after:100},shading:{type:d.ShadingType.CLEAR,fill,color:'auto'},children:[tx(' '+t,{b:true,s:sz+2,c:fc})]});
   const kids=[];
-  kids.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:200},children:[tx('ACTA DE VISITA DE OBRA DE LA DIRECCIÓN FACULTATIVA',{b:true,s:sz+6})]}));
-  const info=[['FECHA',fmtC(a.fecha)],['ACTA Nº',String(a.numero)],['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
-  kids.push(table(info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),2200,{fill}),cell(pp(v),W-2200)])),[2200,W-2200]));
+  const c1=2200,c2=2903;
+  const rf=row([cell(pp('FECHA',{b:true,c:fc}),c1,{fill}),cell(pp(fmtC(a.fecha)),c2),cell(pp('ACTA Nº',{b:true,c:fc}),c1,{fill}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT}),c2)]);
+  const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
+  kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
   const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
-  const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:d.AlignmentType.CENTER}),1200,{fill})]);
-  kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:d.AlignmentType.CENTER}),1200)]))],[3200,5806,1200]));
-  kids.push(title('OBSERVACIONES'));kids.push(...pp(a.observaciones||'',{after:100}));
+  const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
+  kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)]))],[3200,5806,1200]));
+  kids.push(title('OBSERVACIONES'));kids.push(...pp(a.observaciones||'',{after:100,al:AL.JUSTIFIED}));
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
   const ords=a.ordenes.filter(x=>x.trim());
-  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${t}`,{after:100})));else kids.push(...pp('Sin órdenes en esta visita.'));
+  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${t}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
   kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${o.lugar||'__________'}, a ${fmtL(a.fecha)}`)]}));
   kids.push(new d.Paragraph({spacing:{before:1400},children:[tx('Fdo: '+(st.firmante||''),{b:true})]}));
   const n=+F.porFila===2?2:1,colW=Math.floor(W/n),maxW=Math.floor(colW/15)-16,maxH=Math.round((+F.alto||9.5)*37.8);
@@ -167,19 +170,20 @@ async function generar0(){
     if(!list.length)return;kids.push(title(ttl,true));const rows=[];
     for(let i=0;i<list.length;i+=n){rows.push(row(Array.from({length:n},(_,j)=>{const f=list[i+j];if(!f)return cell([new d.Paragraph('')],colW);
       let w=maxW,h=w*f.h/f.w;if(h>maxH){h=maxH;w=h*f.w/f.h}
-      return cell([new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:40},children:[new d.ImageRun({data:b64(f.data),type:'jpg',transformation:{width:Math.round(w),height:Math.round(h)}})]}),...pp((doc?'Doc. ':'Foto ')+(i+j+1)+(f.pie?'. '+f.pie:''),{s:sz-2,al:d.AlignmentType.CENTER})],colW)})))}
+      return cell([new d.Paragraph({alignment:AL.CENTER,spacing:{after:40},children:[new d.ImageRun({data:b64(f.data),type:'jpg',transformation:{width:Math.round(w),height:Math.round(h)}})]}),...pp((doc?'Doc. ':'Foto ')+(i+j+1)+(f.pie?'. '+f.pie:''),{s:sz-2,al:AL.CENTER})],colW)})))}
     kids.push(table(rows,Array(n).fill(colW)))};
   gal(a.fotos.filter(f=>!f.doc),'FOTOS DE LA VISITA',false);gal(a.fotos.filter(f=>f.doc),'ESQUEMAS Y DOCUMENTOS',true);
   const lh=55,img=(u,w,h)=>new d.ImageRun({data:b64(u),type:'png',transformation:{width:Math.round(lh*w/h),height:lh}});
-  const left=[];if(st.logo)left.push(new d.Paragraph({spacing:{after:0},children:[img(st.logo,st.lw,st.lh)]}));
-  if(!left.length)left.push(new d.Paragraph(''));
-  const rr=[];(o.logos||[]).forEach((l,i)=>{if(i)rr.push(new d.TextRun({text:'     '}));rr.push(img(l.data,l.w,l.h))});
-  const right=[new d.Paragraph({alignment:d.AlignmentType.RIGHT,spacing:{after:0},children:rr})];
-  const hk=[table([row([cell(left,Math.floor(W/2)),cell(right,Math.floor(W/2))])],[Math.floor(W/2),Math.floor(W/2)],noB),new d.Paragraph({spacing:{after:0},children:[]})];
+  const leftLogo=()=>{const p=[];if(st.logo)p.push(new d.Paragraph({spacing:{after:0},children:[img(st.logo,st.lw,st.lh)]}));if(!p.length)p.push(new d.Paragraph(''));return p};
+  const rightLogos=()=>{const rr=[];(o.logos||[]).forEach((l,i)=>{if(i)rr.push(new d.TextRun({text:'     '}));rr.push(img(l.data,l.w,l.h))});return [new d.Paragraph({alignment:AL.RIGHT,spacing:{after:0},children:rr})]};
+  const sp=new d.Paragraph({spacing:{after:0},children:[]});
+  const hOther=()=>new d.Header({children:[table([row([cell(leftLogo(),Math.floor(W/2)),cell(rightLogos(),Math.floor(W/2))])],[Math.floor(W/2),Math.floor(W/2)],noB),sp]});
+  const t1=2300,t3=2300,t2=W-t1-t3;
+  const hFirst=()=>new d.Header({children:[table([row([cell(leftLogo(),t1,{va:d.VerticalAlign.CENTER}),cell([new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[tx(TITULO,{b:true,s:sz+6})]})],t2,{va:d.VerticalAlign.CENTER}),cell(rightLogos(),t3,{va:d.VerticalAlign.CENTER})])],[t1,t2,t3],noB),sp]});
   const contacto=[st.nombre,...String(st.lineas||'').split('\n')].map(s=>String(s||'').trim()).filter(Boolean).join(' · ');
-  const foot=[new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:0},children:[new d.TextRun({text:contacto,size:sz-4,font,color:'666666'})]}),
-    new d.Paragraph({alignment:d.AlignmentType.CENTER,children:[new d.TextRun({size:sz-4,font,color:'666666',children:[`Acta nº ${a.numero} · ${o.expediente} · Página `,d.PageNumber.CURRENT,' de ',d.PageNumber.TOTAL_PAGES]})]})];
-  const doc=new d.Document({styles:{default:{document:{run:{font,size:sz}}}},sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1100,bottom:1000,left:850,right:850,header:450,footer:400}}},headers:{default:new d.Header({children:hk})},footers:{default:new d.Footer({children:foot})},children:kids}]});
+  const foot=()=>new d.Footer({children:[new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[new d.TextRun({text:contacto,size:sz-4,font,color:'666666'})]}),
+    new d.Paragraph({alignment:AL.CENTER,children:[new d.TextRun({size:sz-4,font,color:'666666',children:[`Acta nº ${a.numero} · ${o.expediente} · Página `,d.PageNumber.CURRENT,' de ',d.PageNumber.TOTAL_PAGES]})]})]});
+  const doc=new d.Document({styles:{default:{document:{run:{font,size:sz}}}},sections:[{properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:{top:1100,bottom:1000,left:850,right:850,header:450,footer:400}}},headers:{default:hOther(),first:hFirst()},footers:{default:foot(),first:foot()},children:kids}]});
   const blob=await d.Packer.toBlob(doc);
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
   const file=new File([blob],name,{type:blob.type});
