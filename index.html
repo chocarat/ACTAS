@@ -153,7 +153,8 @@ async function generar0(){
   const title=(t,brk)=>new d.Paragraph({pageBreakBefore:!!brk,keepNext:true,spacing:{before:240,after:100},shading:{type:d.ShadingType.CLEAR,fill,color:'auto'},children:[tx(' '+t,{b:true,s:sz+2,c:fc})]});
   const kids=[];
   const c1=2200,c2=2903;
-  const rf=row([cell(pp('FECHA',{b:true,c:fc}),c1,{fill}),cell(pp(fmtC(a.fecha)),c2),cell(pp('ACTA Nº',{b:true,c:fc}),c1,{fill}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT,s:sz+12}),c2)]);
+  const vc=d.VerticalAlign.CENTER;
+  const rf=row([cell(pp('FECHA',{b:true,c:fc,after:0}),c1,{fill,va:vc}),cell(pp(fmtC(a.fecha),{after:0}),c2,{va:vc}),cell(pp('ACTA Nº',{b:true,c:fc,after:0}),c1,{fill,va:vc}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT,s:sz+12,after:0}),c2,{va:vc})]);
   const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
   kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
