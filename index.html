@@ -130,6 +130,7 @@ function exportar(){dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'
 async function importar(inp){const f=inp.files[0];if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+const capitalizar=t=>t?String(t).replace(/(^\s*|[.!?]\s+|\n\s*)([a-záéíóúüñ])/g,(m,p,c)=>p+c.toUpperCase()):t;
 const fmtC=f=>f?f.split('-').reverse().join('/'):'';
 function loadScript(u){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>ko(new Error('No se pudo cargar '+u));document.head.appendChild(s)})}
 async function loadDocx(){for(const u of ['https://unpkg.com/docx@9/dist/index.iife.js','https://cdn.jsdelivr.net/npm/docx@9/dist/index.iife.js']){try{await loadScript(u);if(typeof docx!=='undefined')return}catch(_){}}throw new Error('No se pudo cargar la librería docx (¿sin conexión?)')}
@@ -152,18 +153,18 @@ async function generar0(){
   const title=(t,brk)=>new d.Paragraph({pageBreakBefore:!!brk,keepNext:true,spacing:{before:240,after:100},shading:{type:d.ShadingType.CLEAR,fill,color:'auto'},children:[tx(' '+t,{b:true,s:sz+2,c:fc})]});
   const kids=[];
   const c1=2200,c2=2903;
-  const rf=row([cell(pp('FECHA',{b:true,c:fc}),c1,{fill}),cell(pp(fmtC(a.fecha)),c2),cell(pp('ACTA Nº',{b:true,c:fc}),c1,{fill}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT}),c2)]);
+  const rf=row([cell(pp('FECHA',{b:true,c:fc}),c1,{fill}),cell(pp(fmtC(a.fecha)),c2),cell(pp('ACTA Nº',{b:true,c:fc}),c1,{fill}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT,s:sz+12}),c2)]);
   const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
   kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
   const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
   const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
   kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)]))],[3200,5806,1200]));
-  kids.push(title('OBSERVACIONES'));kids.push(...pp(a.observaciones||'',{after:100,al:AL.JUSTIFIED}));
+  kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
   const ords=a.ordenes.filter(x=>x.trim());
-  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${t}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
-  kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${o.lugar||'__________'}, a ${fmtL(a.fecha)}`)]}));
+  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${capitalizar(t)}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
+  kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${(o.lugar||'').trim()||'__________'}, a ${fmtL(a.fecha)}`)]}));
   kids.push(new d.Paragraph({spacing:{before:1400},children:[tx('Fdo: '+(st.firmante||''),{b:true})]}));
   const n=+F.porFila===2?2:1,colW=Math.floor(W/n),maxW=Math.floor(colW/15)-16,maxH=Math.round((+F.alto||9.5)*37.8);
   const gal=(list,ttl,doc)=>{
