@@ -61,7 +61,7 @@ function render(){
 }
 const roleOpts=()=>ROLES.map(r=>`<option>${esc(r)}</option>`).join('');
 function vHome(){
-  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><div style="height:12px"></div>';
+  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label><div style="height:12px"></div>';
   if(!S.obras.length)h+='<p class="mut">Crea tu primera obra y revisa antes los Ajustes (⚙): logo, estudio, firmante y formato.</p>';
   S.obras.forEach(o=>{
     const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero);
@@ -81,7 +81,7 @@ function vObra(){const o=O();
   <label>Añadir logos</label><input type="file" accept="image/*" multiple onchange="addLogosObra(this)"><p class="mut">Salen en la cabecera, a la derecha. El logo del estudio (a la izquierda) se configura en Ajustes.</p></div>
   <div class="card"><h3>Intervinientes</h3>${o.personas.map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></div><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}
   ${addPersonaUI()}</div>
-  <button class="sec" onclick="go('home')">Volver</button><button class="red" onclick="delObra()">Borrar obra</button>`}
+  <button class="sec" onclick="go('home')">Volver</button><button onclick="exportarObra()">📤 Exportar obra</button><button class="red" onclick="delObra()">Borrar obra</button>`}
 function addPersonaUI(){return `<label>Añadir interviniente</label><select id="nr">${roleOpts()}</select><div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div>`}
 function vActa(){const a=A(),o=obraOf(a);
   const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
@@ -161,6 +161,15 @@ function editFoto(i){
   img.src=f.data;
 }
 function restFoto(i){const f=A().fotos[i];if(f.orig&&confirm('¿Volver a la foto original sin marcas?')){f.data=f.orig;delete f.orig;save();render()}}
+function exportarObra(){const o=O();dl(new Blob([JSON.stringify({tipo:'obra',version:1,obra:o})],{type:'application/json'}),'obra-'+(o.expediente||'sin-expediente').replace(/[^\w.-]+/g,'_')+'.json')}
+async function importarObra(inp){let n=0,u=0;try{for(const f of inp.files){const d=JSON.parse(await f.text());const lista=d.tipo==='obra'?[d.obra]:(d.tipo==='obras'?d.obras:null);
+  if(!lista){alert('«'+f.name+'» no es un archivo de obra. Para copias de seguridad usa Ajustes › Importar.');continue}
+  for(const ob of lista){const ex=S.obras.find(x=>x.id===ob.id);
+    if(ex){if(!confirm('La obra «'+(ex.expediente||ex.obra)+'» ya existe. ¿Actualizar sus datos con los del archivo? (Las actas no se tocan)'))continue;
+      const c=Math.max(+ex.contador||0,+ob.contador||0);Object.assign(ex,ob,{contador:c});u++}
+    else{S.obras.push(ob);n++}}}}
+  catch(e){alert('Archivo no válido: '+e.message)}
+  inp.value='';norm();save();render();if(n||u)alert('Obras añadidas: '+n+' · actualizadas: '+u)}
 async function reduce(file,max,type){const b=await createImageBitmap(file);const k=Math.min(1,max/Math.max(b.width,b.height));const w=Math.round(b.width*k),h=Math.round(b.height*k);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(b,0,0,w,h);return{data:c.toDataURL(type,.85),w,h}}
 async function addFotos(inp){try{for(const f of inp.files){const r=await reduce(f,1600,'image/jpeg');A().fotos.push({...r,pie:'',doc:false})}}catch(e){alert('Error con la foto: '+e.message)}inp.value='';save();render()}
 async function setLogo(inp){const f=inp.files[0];if(!f)return;const r=await reduce(f,500,'image/png');S.studio.logo=r.data;S.studio.lw=r.w;S.studio.lh=r.h;save();render()}
@@ -170,7 +179,7 @@ function dictar(id){const R=window.SpeechRecognition||window.webkitSpeechRecogni
   const r=new R();r.lang='es-ES';r.onresult=e=>{const t=e.results[0][0].transcript,el=document.getElementById(id);el.value+=(el.value?' ':'')+t;el.dispatchEvent(new Event('input'))};r.start()}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function exportar(){dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'actas-backup-'+new Date().toISOString().slice(0,10)+'.json')}
-async function importar(inp){const f=inp.files[0];if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
+async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
 const capitalizar=t=>t?String(t).replace(/(^\s*|[.!?]\s+|\n\s*)([a-záéíóúüñ])/g,(m,p,c)=>p+c.toUpperCase()):t;
