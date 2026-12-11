@@ -65,7 +65,7 @@ const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
 const VERSION='1.2',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
-const TITULO='ACTA DE VISITA DE OBRA DE LA DIRECCIÓN DE OBRA';
+const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -265,7 +265,7 @@ async function generar0(){
   const hdr=row([cell(pp('Cargo / función',{b:true,c:fc}),2900,{fill}),cell(pp('Nombre',{b:true,c:fc}),4972,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
   const arows=[];
   GRUPOS.forEach(g=>{const ps=ordenar(g,o.personas.filter(p=>p.grupo===g.k));const e=g.noEnt?'':String(o[g.k]||'').trim();if(!ps.length&&!e)return;
-    arows.push(row([cell(pp(g.t+(e?': '+e:''),{b:true,after:0}),7872,{fill:tint,span:2}),cell(pp('',{after:0}),1200,{fill:tint})]));
+    arows.push(row([cell([new d.Paragraph({spacing:{after:0},children:[tx(g.t+(e?': ':''),{b:true}),tx(e)]})],7872,{fill:tint,span:2}),cell(pp('',{after:0}),1200,{fill:tint})]));
     ps.forEach(p=>arows.push(row([cell(pp(p.cargo||''),2900),cell(pp(p.nombre),4972),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)])))});
   kids.push(table([hdr,...arows],[2900,4972,1200]));
   kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
