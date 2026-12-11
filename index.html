@@ -244,7 +244,8 @@ async function generar0(){
   const hFirst=()=>new d.Header({children:[table([row([cell(leftLogo(),t1,{va:d.VerticalAlign.CENTER}),cell([new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[tx(TITULO,{b:true,s:sz+6})]})],t2,{va:d.VerticalAlign.CENTER}),cell(rightLogos(),t3,{va:d.VerticalAlign.CENTER})])],[t1,t2,t3],noB),sp]});
   const contacto=[st.nombre,...String(st.lineas||'').split('\n')].map(s=>String(s||'').trim()).filter(Boolean).join(' · ');
   const foot=()=>new d.Footer({children:[new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[new d.TextRun({text:contacto,size:sz-4,font,color:'666666'})]}),
-    new d.Paragraph({alignment:AL.CENTER,children:[new d.TextRun({size:sz-4,font,color:'666666',children:[`Acta nº ${a.numero} · ${o.expediente} · Página `,d.PageNumber.CURRENT,' de ',d.PageNumber.TOTAL_PAGES]})]})]});
+    new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[new d.TextRun({text:`Acta nº ${a.numero} · ${o.expediente}`,size:sz-4,font,color:'666666'})]}),
+    new d.Paragraph({alignment:AL.CENTER,children:[new d.TextRun({size:sz-4,font,color:'666666',children:['Página ',d.PageNumber.CURRENT,' de ',d.PageNumber.TOTAL_PAGES]})]})]});
   const doc=new d.Document({styles:{default:{document:{run:{font,size:sz}}}},sections:[{properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1020,right:1020,header:567,footer:567}}},headers:{default:hOther(),first:hFirst()},footers:{default:foot(),first:foot()},children:kids}]});
   const blob=await d.Packer.toBlob(doc);
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
