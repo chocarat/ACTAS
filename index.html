@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='1.2',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='1.3',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -74,7 +74,7 @@ let S,view={name:'home'},T;
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('actas',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const kvGet=async k=>{const db=await dbp;return new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result)})};
 const kvSet=async(k,v)=>{const db=await dbp;return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r()})};
-const save=()=>{clearTimeout(T);T=setTimeout(()=>kvSet('state',S),300)};
+const save=()=>{clearTimeout(T);T=setTimeout(async()=>{await kvSet('state',S);autoCopia()},300)};
 const A=()=>S.actas.find(x=>x.id===view.id);
 const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
@@ -140,7 +140,7 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <div class="card"><h3>Carpeta de guardado</h3>${hasDir?`<p class="mut">${DIR?'Carpeta actual: <b>'+esc(DIR.name)+'</b>. Los Word se guardan aquí automáticamente.':'Sin carpeta elegida: los Word se comparten con el menú de Android.'}</p>
   <button onclick="elegirCarpeta()">📁 ${DIR?'Cambiar carpeta':'Elegir o crear carpeta'}</button>${DIR?'<button class="sec" onclick="quitarCarpeta()">Quitar</button>':''}
   <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="subcarpeta" ${f.subcarpeta?'checked':''}>Crear una subcarpeta por obra (nombre del expediente)</label>`:'<p class="mut">Este navegador no permite elegir una carpeta. Los Word se comparten con el menú de Android.</p>'}</div>
-  <div class="card"><h3>Copia de seguridad</h3><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
+  <div class="card"><h3>Copia de seguridad</h3><p class="mut">${DIR?'Con carpeta elegida, la copia se guarda en ella. «actas-autocopia.json» se actualiza sola al generar cada Word y cada 10 min de uso. Última: '+esc(localStorage.getItem('ultimaCopia')||'ninguna'):'Elige una carpeta de guardado para activar la copia automática.'}</p><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
   <div class="card"><button class="sec" onclick="go('acerca')">Acerca de · versión ${VERSION}</button></div>`}
 function vAcerca(){return `<div class="card" style="text-align:center"><img src="icon-192.png" style="width:96px;border-radius:18px"><h3>Actas de obra</h3><div class="mut">Versión ${VERSION} · ${FECHA_V}</div></div>
   <div class="card"><h3>Información</h3><p>Aplicación web para redactar actas de visita de obra desde el móvil y generar un documento Word con formato homogéneo (cabecera con logos, asistentes, observaciones, órdenes y fotos).</p>
@@ -228,7 +228,22 @@ async function guardarEnCarpeta(blob,name,obra){
   const fh=await d.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();
   return DIR.name+(sub?'/'+d.name:'')+'/'+name}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
-function exportar(){dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'actas-backup-'+new Date().toISOString().slice(0,10)+'.json')}
+async function copiaEnCarpeta(nombre){
+  if(!DIR)return null;
+  const fh=await DIR.getFileHandle(nombre,{create:true});const w=await fh.createWritable();
+  await w.write(new Blob([JSON.stringify(S)],{type:'application/json'}));await w.close();
+  localStorage.setItem('ultimaCopia',new Date().toLocaleString('es-ES'));return DIR.name+'/'+nombre}
+async function autoCopia(forzar){
+  if(!DIR)return;
+  const ult=+localStorage.getItem('ultimaCopiaMs')||0;
+  if(!forzar&&Date.now()-ult<600000)return;
+  try{if(await DIR.queryPermission({mode:'readwrite'})!=='granted')return;
+    await copiaEnCarpeta('actas-autocopia.json');localStorage.setItem('ultimaCopiaMs',Date.now())}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)autoCopia()});
+async function exportar(){
+  const n='actas-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  if(DIR&&await permisoDir()){try{const r=await copiaEnCarpeta(n);alert('✔ Copia guardada en: '+r);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se descargará.')}}
+  dl(new Blob([JSON.stringify(S)],{type:'application/json'}),n)}
 async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
@@ -296,7 +311,7 @@ async function generar0(){
   const blob=await d.Packer.toBlob(doc);
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
   const file=new File([blob],name,{type:blob.type});
-  if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);alert('✔ Guardado en: '+ruta);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
+  if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);await autoCopia(true);alert('✔ Guardado en: '+ruta);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
 window.addEventListener('unhandledrejection',e=>alert('Error: '+(e.reason&&e.reason.message||e.reason)));
