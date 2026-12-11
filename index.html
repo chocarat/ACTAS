@@ -35,10 +35,34 @@ button.sec{background:#e3e8ef;color:#1f4e79}button.red{background:#b3261e}button
 <main id="app"></main>
 <script src="https://unpkg.com/docx@9/dist/index.iife.js"></script>
 <script>
-const ROLES=['Promotor','Contrata','Proyecto','Dirección de obra','Dirección de la ejecución','Coordinador de seguridad y salud','Responsable municipal / técnicos municipales','Otros'];
+const GRUPOS=[
+ {k:'promotor',t:'PROMOTOR',n:'Promotor',h:'persona, institución o empresa',cargos:['Responsable del contrato','Técnico municipal','Representante','Otros']},
+ {k:'contrata',t:'CONTRATA',n:'Empresa contratista',h:'empresa',cargos:['Jefe de obra','Encargado general','Gerente','Otros']},
+ {k:'proyecto',t:'PROYECTO',n:'Autor del proyecto',h:'empresa o persona',cargos:['Autor del proyecto','Otros']},
+ {k:'df',t:'DIRECCIÓN FACULTATIVA',noEnt:true,cargos:['Dirección de obra','Dirección de la ejecución','Coordinador de seguridad y salud','Otros técnicos']}];
+const ordenar=(g,ps)=>g.k!=='df'?ps:[...ps].sort((a,b)=>{const f=p=>{const x=g.cargos.indexOf(p.cargo);return x<0?99:x};return f(a)-f(b)});
+function migrar(){S.obras.forEach(o=>{
+  if(o.v===2){o.personas=o.personas||[];return}
+  const att=new Set((S.actas||[]).filter(a=>a.obraId===o.id).flatMap(a=>a.asistentes||[]));
+  const ent={},out=[];
+  (o.personas||[]).forEach(p=>{
+    if(p.grupo){out.push(p);return}
+    let g='df',c='',nombre=p.nombre||'';
+    const r=p.rol||'';
+    if(r==='Promotor')g='promotor';else if(r==='Contrata')g='contrata';else if(r==='Proyecto')g='proyecto';
+    else if(r==='Responsable municipal / técnicos municipales'){g='promotor';c='Técnico municipal'}
+    else c=r==='Otros'?'Otros técnicos':r;
+    if(!c&&g!=='df'){
+      const m=nombre.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+      if(!m&&!ent[g]&&!o[g]&&!att.has(p.id)){o[g]=nombre;ent[g]=1;return}
+      if(m){nombre=m[1].trim();c=m[2].trim()}
+    }
+    out.push({id:p.id,grupo:g,cargo:c,nombre});
+  });
+  o.personas=out;o.promotor=o.promotor||'';o.contrata=o.contrata||'';o.proyecto=o.proyecto||'';o.v=2})}
 const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','Georgia','Segoe UI'];
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5};
-const VERSION='1.1',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='1.2',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE OBRA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -53,14 +77,13 @@ const A=()=>S.actas.find(x=>x.id===view.id);
 const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
 const target=t=>t==='s'?S.studio:t==='f'?S.fmt:t==='o'?O():A();
-function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.obras.forEach(o=>{o.logos=o.logos||[]})}
+function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.actas=S.actas||[];S.obras.forEach(o=>{o.logos=o.logos||[]});migrar()}
 function go(name,id){view={name,id};render();scrollTo(0,0)}
 function render(){
   $('#app').innerHTML=({home:vHome,obra:vObra,acta:vActa,ajustes:vAjustes,acerca:vAcerca})[view.name]();
   $('#tt').textContent=({home:'Actas de obra',obra:'Obra',acta:'Acta',ajustes:'Ajustes',acerca:'Acerca de'})[view.name];
   document.querySelectorAll('[data-k]').forEach(el=>{const h=()=>{const o=target(el.dataset.t);o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;save()};el.oninput=h;el.onchange=h});
 }
-const roleOpts=()=>ROLES.map(r=>`<option>${esc(r)}</option>`).join('');
 function vHome(){
   let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label><div style="height:12px"></div>';
   if(!S.obras.length)h+='<p class="mut">Crea tu primera obra y revisa antes los Ajustes (⚙): logo, estudio, firmante y formato.</p>';
@@ -80,15 +103,18 @@ function vObra(){const o=O();
   <label>Color de sombreado de las tablas y títulos</label><input type="color" data-t="o" data-k="color" value="${o.color||'#d9d9d9'}"></div>
   <div class="card"><h3>Logos de esta obra (ayuntamiento, etc.)</h3>${o.logos.map((l,i)=>`<div class="lg"><img src="${l.data}"><button class="red" onclick="delLogoObra(${i})">✕</button></div>`).join('')}
   <label>Añadir logos</label><input type="file" accept="image/*" multiple onchange="addLogosObra(this)"><p class="mut">Salen en la cabecera, a la derecha. El logo del estudio (a la izquierda) se configura en Ajustes.</p></div>
-  <div class="card"><h3>Intervinientes</h3>${o.personas.map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></div><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}
-  ${addPersonaUI()}</div>
+  <div class="card"><h3>Agentes e intervinientes</h3>${GRUPOS.map(g=>grupoObraUI(g,o)).join('')}${addPersonaUI()}</div>
   <button class="sec" onclick="go('home')">Volver</button><button onclick="exportarObra()">📤 Exportar obra</button><button class="red" onclick="delObra()">Borrar obra</button>`}
-function addPersonaUI(){return `<label>Añadir interviniente</label><select id="nr">${roleOpts()}</select><div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div>`}
+function grupoObraUI(g,o){return `<div style="margin:10px 0;padding-top:8px;border-top:1px solid #ddd"><b>${g.t}</b>${g.noEnt?'':`<label>${g.n} (${g.h})</label><input type="text" data-t="o" data-k="${g.k}" value="${esc(o[g.k])}">`}${ordenar(g,o.personas.filter(p=>p.grupo===g.k)).map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.cargo)}</small></div><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}</div>`}
+function addPersonaUI(){return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #ddd"><label>Añadir persona</label><select id="ng">${GRUPOS.map(g=>`<option value="${g.k}">${g.t}</option>`).join('')}</select>
+  <input type="text" id="nc" list="cargos" placeholder="Cargo o función (Jefe de obra, Dirección de obra…)" style="margin-top:6px"><datalist id="cargos">${[...new Set(GRUPOS.flatMap(g=>g.cargos))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div></div>`}
+function asistUI(a,o){return GRUPOS.map(g=>{const ps=ordenar(g,o.personas.filter(p=>p.grupo===g.k));if(!ps.length)return '';
+  return `<div style="margin-top:10px"><b>${g.t}</b>${g.noEnt||!o[g.k]?'':` <span class="mut">· ${esc(o[g.k])}</span>`}</div>`+ps.map(p=>`<label class="chk"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.cargo)}</small></span></label>`).join('')}).join('')}
 function vActa(){const a=A(),o=obraOf(a);
-  const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
   return `<div class="card"><b>${esc(o.expediente)}</b><div class="mut">${esc(o.obra)}</div>
   <div class="row"><div><label>Acta nº</label><input type="number" data-t="a" data-k="numero" value="${esc(a.numero)}"></div><div><label>Fecha</label><input type="date" data-t="a" data-k="fecha" value="${esc(a.fecha)}"></div></div></div>
-  <div class="card"><h3>Asistentes</h3>${people.map(p=>`<label class="chk"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></span></label>`).join('')||'<p class="mut">Sin intervinientes: añádelos aquí abajo.</p>'}${addPersonaUI()}</div>
+  <div class="card"><h3>Asistentes</h3>${asistUI(a,o)||'<p class="mut">Sin intervinientes: añádelos aquí abajo.</p>'}${addPersonaUI()}</div>
   <div class="card"><h3>Observaciones</h3><textarea id="obs" style="min-height:220px" data-t="a" data-k="observaciones">${esc(a.observaciones)}</textarea><button class="sec" onclick="dictar('obs')">🎤 Dictar</button></div>
   <div class="card"><h3>Órdenes y determinaciones</h3>${a.ordenes.map((t,i)=>`<textarea id="or${i}" oninput="A().ordenes[${i}]=this.value;save()">${esc(t)}</textarea><button class="sec" onclick="dictar('or${i}')">🎤</button><button class="red" onclick="delOrden(${i})">✕</button>`).join('')}<div><button onclick="addOrden()">+ Añadir orden</button></div></div>
   <div class="card"><h3>Fotos y documentos (${a.fotos.length})</h3>
@@ -118,7 +144,7 @@ function vAcerca(){return `<div class="card" style="text-align:center"><img src=
   <h3>Componentes de terceros</h3><p class="mut">docx (MIT) para generar el archivo Word. El anagrama del CSCAE del icono y los logos que añada cada usuario son propiedad de sus titulares y no quedan cubiertos por esta licencia.</p>
   <h3>Sitio</h3><p class="mut">https://chocarat.github.io/actas/</p></div>
   <button class="sec" onclick="go('ajustes')">Volver</button>`}
-function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licencia:'',lugar:'',contador:0,color:'#d9d9d9',logos:[],personas:[]};S.obras.push(o);save();go('obra',o.id)}
+function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licencia:'',lugar:'',contador:0,color:'#d9d9d9',logos:[],personas:[],promotor:'',contrata:'',proyecto:'',v:2};S.obras.push(o);save();go('obra',o.id)}
 function delObra(){if(confirm('¿Borrar la obra y todas sus actas?')){S.actas=S.actas.filter(a=>a.obraId!==view.id);S.obras=S.obras.filter(o=>o.id!==view.id);save();go('home')}}
 function nuevaActa(oid){const o=S.obras.find(x=>x.id===oid);const prev=S.actas.filter(a=>a.obraId===oid).sort((a,b)=>b.numero-a.numero)[0];
   const n=(+o.contador||0)+1;o.contador=n;
@@ -126,7 +152,7 @@ function nuevaActa(oid){const o=S.obras.find(x=>x.id===oid);const prev=S.actas.f
   S.actas.push(a);save();go('acta',a.id)}
 function delActa(){if(confirm('¿Borrar esta acta?')){S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
 function curObra(){return view.name==='obra'?O():obraOf(A())}
-function addPersona(){const n=$('#nn').value.trim();if(!n)return;const o=curObra(),p={id:uid(),rol:$('#nr').value,nombre:n};o.personas.push(p);if(view.name==='acta')A().asistentes.push(p.id);save();render()}
+function addPersona(){const n=$('#nn').value.trim();if(!n)return;const o=curObra(),p={id:uid(),grupo:$('#ng').value,cargo:$('#nc').value.trim(),nombre:n};o.personas.push(p);if(view.name==='acta')A().asistentes.push(p.id);save();render()}
 function delPersona(id){const o=O();o.personas=o.personas.filter(p=>p.id!==id);save();render()}
 function toggleAs(id,on){const a=A();a.asistentes=a.asistentes.filter(x=>x!==id);if(on)a.asistentes.push(id);save()}
 function addOrden(){A().ordenes.push('');save();render()}
@@ -219,9 +245,13 @@ async function generar0(){
   const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
   kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
-  const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
-  const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
-  kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)]))],[3200,5806,1200]));
+  const tint=fill.match(/../g).map(h=>Math.round(parseInt(h,16)*.35+255*.65).toString(16).padStart(2,'0')).join('').toUpperCase();
+  const hdr=row([cell(pp('Cargo / función',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
+  const arows=[];
+  GRUPOS.forEach(g=>{const ps=ordenar(g,o.personas.filter(p=>p.grupo===g.k));const e=g.noEnt?'':String(o[g.k]||'').trim();if(!ps.length&&!e)return;
+    arows.push(row([cell(pp(g.t+(e?': '+e:''),{b:true,after:0}),9006,{fill:tint,span:2}),cell(pp('',{after:0}),1200,{fill:tint})]));
+    ps.forEach(p=>arows.push(row([cell(pp(p.cargo||''),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)])))});
+  kids.push(table([hdr,...arows],[3200,5806,1200]));
   kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
   const ords=a.ordenes.filter(x=>x.trim());
