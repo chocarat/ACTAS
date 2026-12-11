@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false,preguntarCompartir:true};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='1.4.1',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='1.4.2',FECHA_V='11/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -245,16 +245,19 @@ async function exportar(){
   const n='actas-backup-'+new Date().toISOString().slice(0,10)+'.json';
   if(DIR&&await permisoDir()){try{const r=await copiaEnCarpeta(n);alert('✔ Copia guardada en: '+r);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se descargará.')}}
   dl(new Blob([JSON.stringify(S)],{type:'application/json'}),n)}
-function dialogoCompartir(ruta,file,titulo,texto){
+function dialogoCompartir(ruta,file,name,titulo,texto){
   const d=document.createElement('div');
   d.style.cssText='position:fixed;inset:0;background:#000a;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px';
   d.innerHTML='<div class="card" style="max-width:420px;width:100%"><h3>✔ Acta guardada</h3><p class="mut">'+esc(ruta)+'</p><p>¿Compartir también el Word (OneDrive, correo…)?</p><div id="shm" class="mut" style="color:#b3261e"></div><button class="big" id="shY">Compartir</button><button class="sec big" id="shN">Cerrar</button></div>';
   document.body.appendChild(d);
   d.querySelector('#shN').onclick=()=>d.remove();
-  d.querySelector('#shY').onclick=async()=>{
-    try{await navigator.share({files:[file],title:titulo,text:texto});d.remove()}
-    catch(e){if(e&&e.name==='AbortError'){d.remove();return}
-      d.querySelector('#shm').textContent='No se pudo abrir Compartir: '+(e&&e.message||e)}}}
+  d.querySelector('#shY').onclick=()=>{
+    const msg=d.querySelector('#shm');msg.textContent='';
+    const fin=e=>{if(e&&e.name==='AbortError'){d.remove();return}msg.textContent='No se pudo compartir: '+(e&&e.message||e)+'. El archivo ya está en la carpeta; puedes subirlo desde la app de OneDrive (+ → Cargar).'};
+    navigator.share({files:[file]}).then(()=>d.remove()).catch(async e1=>{
+      if(e1&&e1.name==='AbortError'){d.remove();return}
+      try{const fh=await DIR.getFileHandle(name);const f2=await fh.getFile();await navigator.share({files:[f2]});d.remove()}
+      catch(e2){fin(e2&&e2.name==='NotAllowedError'?e1:e2)}})}}
 async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
@@ -323,7 +326,7 @@ async function generar0(){
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
   const file=new File([blob],name,{type:blob.type});
   if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);await autoCopia(true);
-    if(F.preguntarCompartir&&navigator.share)dialogoCompartir(ruta,file,`Acta nº ${a.numero} · ${o.expediente||''}`,`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`);
+    if(F.preguntarCompartir&&navigator.share)dialogoCompartir(ruta,file,name);
     else alert('✔ Guardado en: '+ruta);
     return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
