@@ -23,6 +23,12 @@ button.sec{background:#e3e8ef;color:#1f4e79}button.red{background:#b3261e}button
 .ph{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee}.ph img{width:96px;border-radius:6px}
 .ph .f{flex:1}h3{margin:6px 0}.mut{color:#666;font-size:14px}
 .lg{display:inline-block;text-align:center;margin:4px 8px 4px 0}.lg img{max-height:50px;max-width:140px;display:block;border:1px solid #ddd;padding:3px}
+.ann{position:fixed;inset:0;background:#111;z-index:50;display:flex;flex-direction:column}
+.ann .tb{display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:#222;align-items:center}
+.ann .tb button{margin:0;padding:9px 11px;font-size:15px}.ann .tb button.on{outline:3px solid #fff}
+.ann .cv{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:4px}
+.ann canvas{max-width:100%;max-height:100%;touch-action:none;background:#000}
+.ann .sw{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #fff}
 .bar{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:10px;box-shadow:0 -2px 6px #0003}
 </style></head><body>
 <header class="top"><h1 id="tt">Actas de obra</h1><button class="sec" onclick="go('home')">Inicio</button><button class="sec" onclick="go('ajustes')">⚙</button></header>
@@ -56,7 +62,7 @@ function render(){
 }
 const roleOpts=()=>ROLES.map(r=>`<option>${esc(r)}</option>`).join('');
 function vHome(){
-  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><div style="height:12px"></div>';
+  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label><div style="height:12px"></div>';
   if(!S.obras.length)h+='<p class="mut">Crea tu primera obra y revisa antes los Ajustes (⚙): logo, estudio, firmante y formato.</p>';
   S.obras.forEach(o=>{
     const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero);
@@ -76,7 +82,7 @@ function vObra(){const o=O();
   <label>Añadir logos</label><input type="file" accept="image/*" multiple onchange="addLogosObra(this)"><p class="mut">Salen en la cabecera, a la derecha. El logo del estudio (a la izquierda) se configura en Ajustes.</p></div>
   <div class="card"><h3>Intervinientes</h3>${o.personas.map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></div><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}
   ${addPersonaUI()}</div>
-  <button class="sec" onclick="go('home')">Volver</button><button class="red" onclick="delObra()">Borrar obra</button>`}
+  <button class="sec" onclick="go('home')">Volver</button><button onclick="exportarObra()">📤 Exportar obra</button><button class="red" onclick="delObra()">Borrar obra</button>`}
 function addPersonaUI(){return `<label>Añadir interviniente</label><select id="nr">${roleOpts()}</select><div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div>`}
 function vActa(){const a=A(),o=obraOf(a);
   const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
@@ -89,7 +95,7 @@ function vActa(){const a=A(),o=obraOf(a);
   <label class="sec" style="display:inline-block;background:#1f4e79;color:#fff;padding:11px 14px;border-radius:8px">📷 Hacer foto<input type="file" accept="image/*" capture="environment" hidden onchange="addFotos(this)"></label>
   <label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">🖼 Galería<input type="file" accept="image/*" multiple hidden onchange="addFotos(this)"></label>
   ${a.fotos.map((f,i)=>`<div class="ph"><img src="${f.data}"><div class="f"><input type="text" placeholder="Pie de foto" value="${esc(f.pie)}" oninput="A().fotos[${i}].pie=this.value;save()"><label class="chk" style="border:0"><input type="checkbox" ${f.doc?'checked':''} onchange="A().fotos[${i}].doc=this.checked;save()">Esquema/documento (va al final)</label>
-  <button class="sec" onclick="moveFoto(${i},-1)">↑</button><button class="sec" onclick="moveFoto(${i},1)">↓</button><button class="red" onclick="delFoto(${i})">✕</button></div></div>`).join('')}</div>
+  <button onclick="editFoto(${i})">✏ Marcar</button>${f.orig?`<button class="sec" onclick="restFoto(${i})">↺ Original</button>`:''}<button class="sec" onclick="moveFoto(${i},-1)">↑</button><button class="sec" onclick="moveFoto(${i},1)">↓</button><button class="red" onclick="delFoto(${i})">✕</button></div></div>`).join('')}</div>
   <button class="red" onclick="delActa()">Borrar acta</button>
   <div class="bar"><button class="big" onclick="generar()">Generar Word</button></div>`}
 function vAjustes(){const s=S.studio,f=S.fmt;
@@ -127,6 +133,52 @@ function addOrden(){A().ordenes.push('');save();render()}
 function delOrden(i){A().ordenes.splice(i,1);save();render()}
 function delFoto(i){A().fotos.splice(i,1);save();render()}
 function moveFoto(i,d){const f=A().fotos,j=i+d;if(j<0||j>=f.length)return;[f[i],f[j]]=[f[j],f[i]];save();render()}
+
+let AN=null;
+function editFoto(i){
+  const f=A().fotos[i];const img=new Image();
+  img.onload=()=>{
+    const ov=document.createElement('div');ov.className='ann';
+    const cols=['#e60000','#ffd400','#1e63ff','#00a651','#000000','#ffffff'];
+    ov.innerHTML=`<div class="tb"><button data-t="free" class="sec on">✏ Mano</button><button data-t="arrow" class="sec">➚ Flecha</button><button data-t="circle" class="sec">◯ Círculo</button><button data-t="rect" class="sec">▭ Recuadro</button>
+    ${cols.map((c,k)=>`<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}
+    <select id="anw" style="width:auto;padding:8px"><option value="3">Fino</option><option value="5" selected>Medio</option><option value="9">Grueso</option></select>
+    <button class="sec" id="anu">↶ Deshacer</button><button id="ans">✔ Guardar</button><button class="red" id="anc">✕</button></div><div class="cv"><canvas></canvas></div>`;
+    document.body.appendChild(ov);
+    const cv=ov.querySelector('canvas'),ctx=cv.getContext('2d');cv.width=img.naturalWidth;cv.height=img.naturalHeight;ctx.drawImage(img,0,0);
+    let tool='free',col='#e60000',hist=[],base=null,p0=null,dirty=false;
+    const lw=()=>(+ov.querySelector('#anw').value)*cv.width/800;
+    const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}};
+    ov.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tool=b.dataset.t;ov.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b))});
+    ov.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;ov.querySelectorAll('[data-c]').forEach(x=>x.style.outline=x===b?'3px solid #0af':'')});
+    const shape=(a,b)=>{ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw();ctx.lineCap='round';ctx.lineJoin='round';
+      if(tool==='arrow'){const ang=Math.atan2(b.y-a.y,b.x-a.x),h=lw()*4.5+8;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x-h*Math.cos(ang-.45),b.y-h*Math.sin(ang-.45));ctx.lineTo(b.x-h*Math.cos(ang+.45),b.y-h*Math.sin(ang+.45));ctx.closePath();ctx.fill()}
+      else if(tool==='circle'){ctx.beginPath();ctx.ellipse((a.x+b.x)/2,(a.y+b.y)/2,Math.abs(b.x-a.x)/2||1,Math.abs(b.y-a.y)/2||1,0,0,7);ctx.stroke()}
+      else if(tool==='rect'){ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y)}};
+    cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);p0=pos(e);
+      base=ctx.getImageData(0,0,cv.width,cv.height);hist.push(base);if(hist.length>12)hist.shift();
+      if(tool==='free'){ctx.strokeStyle=col;ctx.lineWidth=lw();ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p0.x+.01,p0.y);ctx.stroke()}};
+    cv.onpointermove=e=>{if(!p0)return;e.preventDefault();const p=pos(e);
+      if(tool==='free'){ctx.lineTo(p.x,p.y);ctx.stroke()}else{ctx.putImageData(base,0,0);shape(p0,p)}dirty=true};
+    cv.onpointerup=cv.onpointercancel=()=>{p0=null};
+    ov.querySelector('#anu').onclick=()=>{const h=hist.pop();if(h)ctx.putImageData(h,0,0)};
+    ov.querySelector('#anc').onclick=()=>{if(!dirty||confirm('¿Descartar las marcas?'))ov.remove()};
+    ov.querySelector('#ans').onclick=()=>{if(dirty){f.orig=f.orig||f.data;f.data=cv.toDataURL('image/jpeg',.88);save()}ov.remove();render()};
+    ov.querySelector('[data-c]').click();
+  };
+  img.src=f.data;
+}
+function restFoto(i){const f=A().fotos[i];if(f.orig&&confirm('¿Volver a la foto original sin marcas?')){f.data=f.orig;delete f.orig;save();render()}}
+function exportarObra(){const o=O();dl(new Blob([JSON.stringify({tipo:'obra',version:1,obra:o})],{type:'application/json'}),'obra-'+(o.expediente||'sin-expediente').replace(/[^\w.-]+/g,'_')+'.json')}
+async function importarObra(inp){let n=0,u=0;try{for(const f of inp.files){const d=JSON.parse(await f.text());const lista=d.tipo==='obra'?[d.obra]:(d.tipo==='obras'?d.obras:null);
+  if(!lista){alert('«'+f.name+'» no es un archivo de obra. Para copias de seguridad usa Ajustes › Importar.');continue}
+  for(const ob of lista){const ex=S.obras.find(x=>x.id===ob.id);
+    if(ex){if(!confirm('La obra «'+(ex.expediente||ex.obra)+'» ya existe. ¿Actualizar sus datos con los del archivo? (Las actas no se tocan)'))continue;
+      const c=Math.max(+ex.contador||0,+ob.contador||0);Object.assign(ex,ob,{contador:c});u++}
+    else{S.obras.push(ob);n++}}}}
+  catch(e){alert('Archivo no válido: '+e.message)}
+  inp.value='';norm();save();render();if(n||u)alert('Obras añadidas: '+n+' · actualizadas: '+u)}
 async function reduce(file,max,type){const b=await createImageBitmap(file);const k=Math.min(1,max/Math.max(b.width,b.height));const w=Math.round(b.width*k),h=Math.round(b.height*k);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(b,0,0,w,h);return{data:c.toDataURL(type,.85),w,h}}
 async function addFotos(inp){try{for(const f of inp.files){const r=await reduce(f,1600,'image/jpeg');A().fotos.push({...r,pie:'',doc:false})}}catch(e){alert('Error con la foto: '+e.message)}inp.value='';save();render()}
 async function setLogo(inp){const f=inp.files[0];if(!f)return;const r=await reduce(f,500,'image/png');S.studio.logo=r.data;S.studio.lw=r.w;S.studio.lh=r.h;save();render()}
@@ -136,9 +188,10 @@ function dictar(id){const R=window.SpeechRecognition||window.webkitSpeechRecogni
   const r=new R();r.lang='es-ES';r.onresult=e=>{const t=e.results[0][0].transcript,el=document.getElementById(id);el.value+=(el.value?' ':'')+t;el.dispatchEvent(new Event('input'))};r.start()}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 function exportar(){dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'actas-backup-'+new Date().toISOString().slice(0,10)+'.json')}
-async function importar(inp){const f=inp.files[0];if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
+async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+const capitalizar=t=>t?String(t).replace(/(^\s*|[.!?]\s+|\n\s*)([a-záéíóúüñ])/g,(m,p,c)=>p+c.toUpperCase()):t;
 const fmtC=f=>f?f.split('-').reverse().join('/'):'';
 function loadScript(u){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>ko(new Error('No se pudo cargar '+u));document.head.appendChild(s)})}
 async function loadDocx(){for(const u of ['https://unpkg.com/docx@9/dist/index.iife.js','https://cdn.jsdelivr.net/npm/docx@9/dist/index.iife.js']){try{await loadScript(u);if(typeof docx!=='undefined')return}catch(_){}}throw new Error('No se pudo cargar la librería docx (¿sin conexión?)')}
@@ -161,18 +214,19 @@ async function generar0(){
   const title=(t,brk)=>new d.Paragraph({pageBreakBefore:!!brk,keepNext:true,spacing:{before:240,after:100},shading:{type:d.ShadingType.CLEAR,fill,color:'auto'},children:[tx(' '+t,{b:true,s:sz+2,c:fc})]});
   const kids=[];
   const c1=2200,c2=2903;
-  const rf=row([cell(pp('FECHA',{b:true,c:fc}),c1,{fill}),cell(pp(fmtC(a.fecha)),c2),cell(pp('ACTA Nº',{b:true,c:fc}),c1,{fill}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT}),c2)]);
+  const vc=d.VerticalAlign.CENTER;
+  const rf=row([cell(pp('FECHA',{b:true,c:fc,after:0}),c1,{fill,va:vc}),cell(pp(fmtC(a.fecha),{after:0}),c2,{va:vc}),cell(pp('ACTA Nº',{b:true,c:fc,after:0}),c1,{fill,va:vc}),cell(pp(String(a.numero),{b:true,al:AL.RIGHT,s:sz+12,after:0}),c2,{va:vc})]);
   const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
   kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
   const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
   const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3200,{fill}),cell(pp('Nombre',{b:true,c:fc}),5806,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
   kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3200),cell(pp(p.nombre),5806),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)]))],[3200,5806,1200]));
-  kids.push(title('OBSERVACIONES'));kids.push(...pp(a.observaciones||'',{after:100,al:AL.JUSTIFIED}));
+  kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
   const ords=a.ordenes.filter(x=>x.trim());
-  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${t}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
-  kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${o.lugar||'__________'}, a ${fmtL(a.fecha)}`)]}));
+  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${capitalizar(t)}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
+  kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${(o.lugar||'').trim()||'__________'}, a ${fmtL(a.fecha)}`)]}));
   kids.push(new d.Paragraph({spacing:{before:1400},children:[tx('Fdo: '+(st.firmante||''),{b:true})]}));
   const n=+F.porFila===2?2:1,colW=Math.floor(W/n),maxW=Math.floor(colW/15)-16,maxH=Math.round((+F.alto||9.5)*37.8);
   const gal=(list,ttl,doc)=>{
@@ -196,7 +250,7 @@ async function generar0(){
   const blob=await d.Packer.toBlob(doc);
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
   const file=new File([blob],name,{type:blob.type});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e.name==='AbortError')return}}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
 window.addEventListener('unhandledrejection',e=>alert('Error: '+(e.reason&&e.reason.message||e.reason)));
 (async()=>{S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();render();
