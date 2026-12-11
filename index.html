@@ -52,7 +52,7 @@ const A=()=>S.actas.find(x=>x.id===view.id);
 const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
 const target=t=>t==='s'?S.studio:t==='f'?S.fmt:t==='o'?O():A();
-function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.obras.forEach(o=>{o.logos=o.logos||[]})}
+function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.obras.forEach(o=>{o.logos=o.logos||[];if(!o.ordLibre){o.personas.sort((x,y)=>{const a=ROLES.indexOf(x.rol),b=ROLES.indexOf(y.rol);return(a<0?99:a)-(b<0?99:b)});o.ordLibre=1}})}
 function go(name,id){view={name,id};render();scrollTo(0,0)}
 function render(){
   $('#app').innerHTML=({home:vHome,obra:vObra,acta:vActa,ajustes:vAjustes})[view.name]();
@@ -79,15 +79,15 @@ function vObra(){const o=O();
   <label>Color de sombreado de las tablas y títulos</label><input type="color" data-t="o" data-k="color" value="${o.color||'#d9d9d9'}"></div>
   <div class="card"><h3>Logos de esta obra (ayuntamiento, etc.)</h3>${o.logos.map((l,i)=>`<div class="lg"><img src="${l.data}"><button class="red" onclick="delLogoObra(${i})">✕</button></div>`).join('')}
   <label>Añadir logos</label><input type="file" accept="image/*" multiple onchange="addLogosObra(this)"><p class="mut">Salen en la cabecera, a la derecha. El logo del estudio (a la izquierda) se configura en Ajustes.</p></div>
-  <div class="card"><h3>Intervinientes</h3>${o.personas.map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></div><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}
+  <div class="card"><h3>Intervinientes</h3>${o.personas.map(p=>`<div class="chk"><div style="flex:1"><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></div><button class="sec" onclick="movePersona('${p.id}',-1)">↑</button><button class="sec" onclick="movePersona('${p.id}',1)">↓</button><button class="red" onclick="delPersona('${p.id}')">✕</button></div>`).join('')}
   ${addPersonaUI()}</div>
   <button class="sec" onclick="go('home')">Volver</button><button onclick="exportarObra()">📤 Exportar obra</button><button class="red" onclick="delObra()">Borrar obra</button>`}
 function addPersonaUI(){return `<label>Añadir interviniente</label><select id="nr">${roleOpts()}</select><div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div>`}
 function vActa(){const a=A(),o=obraOf(a);
-  const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
+  const people=o.personas;
   return `<div class="card"><b>${esc(o.expediente)}</b><div class="mut">${esc(o.obra)}</div>
   <div class="row"><div><label>Acta nº</label><input type="number" data-t="a" data-k="numero" value="${esc(a.numero)}"></div><div><label>Fecha</label><input type="date" data-t="a" data-k="fecha" value="${esc(a.fecha)}"></div></div></div>
-  <div class="card"><h3>Asistentes</h3>${people.map(p=>`<label class="chk"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></span></label>`).join('')||'<p class="mut">Sin intervinientes: añádelos aquí abajo.</p>'}${addPersonaUI()}</div>
+  <div class="card"><h3>Asistentes</h3>${people.map(p=>`<div class="chk"><label class="chk" style="border:0;flex:1;margin:0;padding:0"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.rol)}</small></span></label><button class="sec" onclick="movePersona('${p.id}',-1)">↑</button><button class="sec" onclick="movePersona('${p.id}',1)">↓</button></div>`).join('')||'<p class="mut">Sin intervinientes: añádelos aquí abajo.</p>'}${addPersonaUI()}</div>
   <div class="card"><h3>Observaciones</h3><textarea id="obs" style="min-height:220px" data-t="a" data-k="observaciones">${esc(a.observaciones)}</textarea><button class="sec" onclick="dictar('obs')">🎤 Dictar</button></div>
   <div class="card"><h3>Órdenes y determinaciones</h3>${a.ordenes.map((t,i)=>`<textarea id="or${i}" oninput="A().ordenes[${i}]=this.value;save()">${esc(t)}</textarea><button class="sec" onclick="dictar('or${i}')">🎤</button><button class="red" onclick="delOrden(${i})">✕</button>`).join('')}<div><button onclick="addOrden()">+ Añadir orden</button></div></div>
   <div class="card"><h3>Fotos y documentos (${a.fotos.length})</h3>
@@ -160,6 +160,7 @@ function editFoto(i){
   img.src=f.data;
 }
 function restFoto(i){const f=A().fotos[i];if(f.orig&&confirm('¿Volver a la foto original sin marcas?')){f.data=f.orig;delete f.orig;save();render()}}
+function movePersona(id,d){const o=curObra(),i=o.personas.findIndex(p=>p.id===id),j=i+d;if(i<0||j<0||j>=o.personas.length)return;[o.personas[i],o.personas[j]]=[o.personas[j],o.personas[i]];save();render()}
 function exportarObra(){const o=O();dl(new Blob([JSON.stringify({tipo:'obra',version:1,obra:o})],{type:'application/json'}),'obra-'+(o.expediente||'sin-expediente').replace(/[^\w.-]+/g,'_')+'.json')}
 async function importarObra(inp){let n=0,u=0;try{for(const f of inp.files){const d=JSON.parse(await f.text());const lista=d.tipo==='obra'?[d.obra]:(d.tipo==='obras'?d.obras:null);
   if(!lista){alert('«'+f.name+'» no es un archivo de obra. Para copias de seguridad usa Ajustes › Importar.');continue}
@@ -209,7 +210,7 @@ async function generar0(){
   const info=[['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia]];
   kids.push(table([rf,...info.map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v),W-c1,{span:3})]))],[c1,c2,c1,c2]));
   kids.push(title('ASISTENTES'));
-  const people=ROLES.flatMap(r=>o.personas.filter(p=>p.rol===r));
+  const people=o.personas;
   const hdr=row([cell(pp('Cargo',{b:true,c:fc}),3000,{fill}),cell(pp('Nombre',{b:true,c:fc}),5666,{fill}),cell(pp('Asiste',{b:true,c:fc,al:AL.CENTER}),1200,{fill})]);
   kids.push(table([hdr,...people.map(p=>row([cell(pp(p.rol),3000),cell(pp(p.nombre),5666),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)]))],[3000,5666,1200]));
   kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
