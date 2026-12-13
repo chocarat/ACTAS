@@ -31,7 +31,7 @@ button.sec{background:#e3e8ef;color:#1f4e79}button.red{background:#b3261e}button
 .ann .sw{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #fff}
 .bar{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:10px;box-shadow:0 -2px 6px #0003}
 </style></head><body>
-<header class="top"><h1 id="tt">Actas de obra</h1><button class="sec" onclick="go('home')">Inicio</button><button class="sec" onclick="go('ajustes')">⚙</button></header>
+<header class="top"><h1 id="tt">Actas de obra</h1><button class="sec" onclick="go('home')">Inicio</button><button class="sec" onclick="abrirGuia()" title="Ayuda" aria-label="Ayuda">?</button><button class="sec" onclick="go('ajustes')">⚙</button></header>
 <main id="app"></main>
 <script src="https://unpkg.com/docx@9/dist/index.iife.js"></script>
 <script>
@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='1.5',FECHA_V='12/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='1.6',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -80,6 +80,7 @@ const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
 const target=t=>t==='s'?S.studio:t==='f'?S.fmt:t==='o'?O():A();
 function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.actas=S.actas||[];S.obras.forEach(o=>{o.logos=o.logos||[]});migrar()}
+function abrirGuia(){window.open('guia.pdf','_blank')}
 function go(name,id){view={name,id};render();scrollTo(0,0)}
 function render(){
   $('#app').innerHTML=({home:vHome,obra:vObra,acta:vActa,ajustes:vAjustes,acerca:vAcerca})[view.name]();
@@ -143,6 +144,7 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <div class="card"><h3>Copia de seguridad</h3><p class="mut">${DIR?'Con carpeta elegida, la copia se guarda en ella. «actas-autocopia.json» se actualiza sola al generar cada Word y cada 10 min de uso. Última: '+esc(localStorage.getItem('ultimaCopia')||'ninguna'):'Elige una carpeta de guardado para activar la copia automática.'}</p><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
   <div class="card"><button class="sec" onclick="go('acerca')">Acerca de · versión ${VERSION}</button></div>`}
 function vAcerca(){return `<div class="card" style="text-align:center"><img src="icon-192.png" style="width:96px;border-radius:18px"><h3>Actas de obra</h3><div class="mut">Versión ${VERSION} · ${FECHA_V}</div></div>
+  <div class="card"><h3>Ayuda</h3><p>Guía de uso de la aplicación: instalación, ajustes, actas, fotos, copias de seguridad y problemas frecuentes.</p><a href="guia.pdf" target="_blank" rel="noopener" style="display:block;text-align:center;background:#1f4e79;color:#fff;padding:13px;border-radius:8px;text-decoration:none;font-size:16px">📖 Abrir la guía de uso (PDF)</a></div>
   <div class="card"><h3>Información</h3><p>Aplicación web para redactar actas de visita de obra desde el móvil y generar un documento Word con formato homogéneo (cabecera con logos, asistentes, observaciones, órdenes y fotos).</p>
   <p class="mut">Los datos se guardan únicamente en este dispositivo (navegador). No se envían a ningún servidor. Haz copias con Exportar JSON en Ajustes.</p></div>
   <div class="card"><h3>Autor</h3><p>${esc(AUTOR)}</p><h3>Licencia</h3><p>© 2026 Javier Peña Alcalde. Licencia MIT: puedes usar, copiar, modificar y compartir esta aplicación, incluso con compañeros, conservando el aviso de copyright y de licencia. Se ofrece «tal cual», sin garantía.</p>
