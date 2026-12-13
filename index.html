@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='1.7',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='1.8',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -74,12 +74,12 @@ let S,view={name:'home'},T;
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('actas',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const kvGet=async k=>{const db=await dbp;return new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result)})};
 const kvSet=async(k,v)=>{const db=await dbp;return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r()})};
-const save=()=>{clearTimeout(T);T=setTimeout(async()=>{await kvSet('state',S);autoCopia()},300)};
+const save=()=>{xTouch();clearTimeout(T);T=setTimeout(async()=>{await kvSet('state',S);autoCopia()},300);xSoon()};
 const A=()=>S.actas.find(x=>x.id===view.id);
 const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
 const target=t=>t==='s'?S.studio:t==='f'?S.fmt:t==='o'?O():A();
-function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.actas=S.actas||[];S.obras.forEach(o=>{o.logos=o.logos||[]});migrar()}
+function norm(){S.fmt=Object.assign({},FMT0,S.fmt||{});S.actas=S.actas||[];S.obras.forEach(o=>{o.logos=o.logos||[];o.mod=o.mod||0});migrar()}
 const kvDel=async k=>{const db=await dbp;return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>r()})};
 const pendIds=()=>{try{return JSON.parse(localStorage.getItem('actas_pf')||'[]')}catch(_){return[]}};
 const setPend=a=>localStorage.setItem('actas_pf',JSON.stringify(a));
@@ -142,6 +142,38 @@ function bandejaQuitar(){const e=A(),ids=bandejaSel();if(!ids.length){toast('Mar
   if(!confirm('¿Quitar '+ids.length+' foto(s) de la bandeja? Los originales siguen en la carpeta.'))return;
   e.bandeja=e.bandeja.filter(x=>!ids.includes(x.id));save();abrirBandeja(TRAYREF)}
 
+
+const XDIR='Intercambio';let XT=null,xBusy=false;
+const xName=o=>'obra-'+o.id+'.json';
+const xDir=()=>DIR.getDirectoryHandle(XDIR,{create:true});
+const xOn=()=>!!DIR&&S.fmt.intercambio!==false;
+const xPerm=async()=>{try{return (await DIR.queryPermission({mode:'readwrite'}))==='granted'}catch(_){return false}};
+function xObra(){try{if(view.name==='obra')return O()||null;if(view.name==='acta'){const a=A();return a?obraOf(a)||null:null}}catch(_){}return null}
+function xTouch(){const o=xObra();if(o)o.mod=Date.now()}
+async function xWriteObra(o){if(!o.mod)o.mod=Date.now();const d=await xDir();const fh=await d.getFileHandle(xName(o),{create:true});const w=await fh.createWritable();await w.write(JSON.stringify({tipo:'obra',version:1,obra:o,actas:S.actas.filter(a=>a.obraId===o.id)}));await w.close()}
+async function xWriteCur(){if(!xOn()||xBusy)return;try{if(!await xPerm())return;const o=xObra();if(o&&o.mod)await xWriteObra(o)}catch(_){}}
+function xSoon(){clearTimeout(XT);XT=setTimeout(xWriteCur,5000)}
+async function sincronizar(silent){
+  if(!DIR){if(!silent)alert('Elige primero la carpeta de guardado en Ajustes.');return}
+  if(xBusy)return;
+  if(silent){if(!await xPerm())return}else if(!await permisoDir()){alert('No se pudo obtener permiso para la carpeta.');return}
+  xBusy=true;let nu=0,ac=0,su=0,ig=0;
+  try{const d=await xDir();const seen=new Set();
+    for await(const [n,h] of d.entries()){if(h.kind!=='file'||!/^obra-.+\.json$/.test(n))continue;
+      try{const x=JSON.parse(await(await h.getFile()).text());const r=x.obra;if(!r||!r.id)continue;const ra=x.actas||[];seen.add(r.id);
+        const i=S.obras.findIndex(o=>o.id===r.id);
+        if(i<0){S.obras.push(r);S.actas.push(...ra);nu++}
+        else{const l=S.obras[i],rm=r.mod||0,lm=l.mod||0;
+          if(rm>lm){S.obras[i]=r;S.actas=S.actas.filter(a=>a.obraId!==r.id).concat(ra);ac++}
+          else if(rm<lm){await xWriteObra(l);su++}
+          else ig++}}catch(_){}}
+    for(const o of S.obras)if(!seen.has(o.id)){await xWriteObra(o);su++}
+    norm();await kvSet('state',S);
+    if(nu||ac||!silent){render();toast('🔄 Sincronizado · nuevas: '+nu+' · actualizadas desde la carpeta: '+ac+' · enviadas a la carpeta: '+su+' · sin cambios: '+ig)}}
+  catch(e){if(!silent)alert('Error al sincronizar: '+(e.message||e))}
+  xBusy=false}
+async function xBorrar(id){if(!xOn())return;try{if(!await xPerm())return;const d=await xDir();await d.removeEntry('obra-'+id+'.json')}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(XT);xWriteCur()}else sincronizar(true)});
 function abrirGuia(){window.open('guia.pdf','_blank')}
 function go(name,id){view={name,id};render();scrollTo(0,0)}
 function render(){
@@ -150,7 +182,7 @@ function render(){
   document.querySelectorAll('[data-k]').forEach(el=>{const h=()=>{const o=target(el.dataset.t);o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;save()};el.oninput=h;el.onchange=h});
 }
 function vHome(){
-  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label><div style="height:12px"></div>';
+  let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label>'+(DIR&&S.fmt.intercambio!==false?'<button class="sec" style="width:100%;padding:13px;margin:4px 0" onclick="sincronizar()">🔄 Sincronizar con la carpeta</button>':'')+'<div style="height:12px"></div>';
   if(!S.obras.length)h+='<p class="mut">Crea tu primera obra y revisa antes los Ajustes (⚙): logo, estudio, firmante y formato.</p>';
   S.obras.forEach(o=>{
     const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero);
@@ -204,7 +236,8 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <div class="card"><h3>Carpeta de guardado</h3>${hasDir?`<p class="mut">${DIR?'Carpeta actual: <b>'+esc(DIR.name)+'</b>. Los Word se guardan aquí automáticamente.':'Sin carpeta elegida: los Word se comparten con el menú de Android.'}</p>
   <button onclick="elegirCarpeta()">📁 ${DIR?'Cambiar carpeta':'Elegir o crear carpeta'}</button>${DIR?'<button class="sec" onclick="quitarCarpeta()">Quitar</button>':''}
   <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="subcarpeta" ${f.subcarpeta?'checked':''}>Crear una subcarpeta por obra (nombre del expediente)</label>
-  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="guardarOrig" ${f.guardarOrig!==false?'checked':''}>Guardar también las fotos originales (alta resolución) en la subcarpeta «Fotos»</label>`:'<p class="mut">Este navegador no permite elegir una carpeta. Los Word se comparten con el menú de Android.</p>'}</div>
+  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="guardarOrig" ${f.guardarOrig!==false?'checked':''}>Guardar también las fotos originales (alta resolución) en la subcarpeta «Fotos»</label>
+  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="intercambio" ${f.intercambio!==false?'checked':''}>Intercambio de obras y actas con la carpeta (subcarpeta «Intercambio») para compartirlas con otros dispositivos</label>`:'<p class="mut">Este navegador no permite elegir una carpeta. Los Word se comparten con el menú de Android.</p>'}</div>
   <div class="card"><h3>Copia de seguridad</h3><p class="mut">${DIR?'Con carpeta elegida, la copia se guarda en ella. «actas-autocopia.json» se actualiza sola al generar cada Word y cada 10 min de uso. Última: '+esc(localStorage.getItem('ultimaCopia')||'ninguna'):'Elige una carpeta de guardado para activar la copia automática.'}</p><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
   <div class="card"><button class="sec" onclick="go('acerca')">Acerca de · versión ${VERSION}</button></div>`}
 function vAcerca(){return `<div class="card" style="text-align:center"><img src="icon-192.png" style="width:96px;border-radius:18px"><h3>Actas de obra</h3><div class="mut">Versión ${VERSION} · ${FECHA_V}</div></div>
@@ -215,13 +248,13 @@ function vAcerca(){return `<div class="card" style="text-align:center"><img src=
   <h3>Componentes de terceros</h3><p class="mut">docx (MIT) para generar el archivo Word. El anagrama del CSCAE del icono y los logos que añada cada usuario son propiedad de sus titulares y no quedan cubiertos por esta licencia.</p>
   <h3>Sitio</h3><p class="mut">https://chocarat.github.io/actas/</p></div>
   <button class="sec" onclick="go('ajustes')">Volver</button>`}
-function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licencia:'',lugar:'',contador:0,color:'#d9d9d9',logos:[],personas:[],promotor:'',contrata:'',proyecto:'',v:2};S.obras.push(o);save();go('obra',o.id)}
-function delObra(){if(confirm('¿Borrar la obra y todas sus actas?')){S.actas=S.actas.filter(a=>a.obraId!==view.id);S.obras=S.obras.filter(o=>o.id!==view.id);save();go('home')}}
+function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licencia:'',lugar:'',contador:0,color:'#d9d9d9',logos:[],personas:[],promotor:'',contrata:'',proyecto:'',v:2,mod:Date.now()};S.obras.push(o);save();go('obra',o.id)}
+function delObra(){if(confirm('¿Borrar la obra y todas sus actas?\n\nSe borrará también su archivo de la carpeta Intercambio. Si la tienes en otro dispositivo, bórrala allí también para que no vuelva a aparecer.')){const id=view.id;S.actas=S.actas.filter(a=>a.obraId!==id);S.obras=S.obras.filter(o=>o.id!==id);xBorrar(id);save();go('home')}}
 function nuevaActa(oid){const o=S.obras.find(x=>x.id===oid);const prev=S.actas.filter(a=>a.obraId===oid).sort((a,b)=>b.numero-a.numero)[0];
-  const n=(+o.contador||0)+1;o.contador=n;
+  const n=(+o.contador||0)+1;o.contador=n;o.mod=Date.now();
   const a={id:uid(),obraId:oid,numero:n,fecha:new Date().toISOString().slice(0,10),asistentes:prev?[...prev.asistentes]:[],observaciones:'',ordenes:[],fotos:[]};
   S.actas.push(a);save();go('acta',a.id)}
-function delActa(){if(confirm('¿Borrar esta acta?')){S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
+function delActa(){if(confirm('¿Borrar esta acta?')){const ob=obraOf(A());if(ob)ob.mod=Date.now();S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
 function curObra(){return view.name==='obra'?O():obraOf(A())}
 function addPersona(){const n=$('#nn').value.trim();if(!n)return;const o=curObra(),p={id:uid(),grupo:$('#ng').value,cargo:$('#nc').value.trim(),nombre:n};o.personas.push(p);if(view.name==='acta')A().asistentes.push(p.id);save();render()}
 function delPersona(id){const o=O();o.personas=o.personas.filter(p=>p.id!==id);save();render()}
@@ -393,6 +426,6 @@ async function generar0(){
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
 window.addEventListener('unhandledrejection',e=>alert('Error: '+(e.reason&&e.reason.message||e.reason)));
-(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();render();
+(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();render();sincronizar(true);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
 </script></body></html>
