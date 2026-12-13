@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Actas de obra</title>
+<title>ACTAS DE OBRA</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#1f4e79">
@@ -31,7 +31,7 @@ button.sec{background:#e3e8ef;color:#1f4e79}button.red{background:#b3261e}button
 .ann .sw{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #fff}
 .bar{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:10px;box-shadow:0 -2px 6px #0003}
 </style></head><body>
-<header class="top"><h1 id="tt">Actas de obra</h1><button class="sec" onclick="go('home')">Inicio</button><button class="sec" onclick="abrirGuia()" title="Ayuda" aria-label="Ayuda">?</button><button class="sec" onclick="go('ajustes')">⚙</button></header>
+<header class="top"><h1 id="tt">ACTAS DE OBRA</h1><button class="sec" onclick="go('home')">Inicio</button><button class="sec" onclick="abrirGuia()" title="Ayuda" aria-label="Ayuda">?</button><button class="sec" onclick="go('ajustes')">⚙</button></header>
 <main id="app"></main>
 <script src="https://unpkg.com/docx@9/dist/index.iife.js"></script>
 <script>
@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='1.8',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='2.0',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -74,7 +74,22 @@ let S,view={name:'home'},T;
 const dbp=new Promise((res,rej)=>{const r=indexedDB.open('actas',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const kvGet=async k=>{const db=await dbp;return new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result)})};
 const kvSet=async(k,v)=>{const db=await dbp;return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r()})};
-const save=()=>{xTouch();clearTimeout(T);T=setTimeout(async()=>{await kvSet('state',S);autoCopia()},300);xSoon()};
+const DIRTY=new Set();
+const save=()=>{xTouch();if(view.name==='acta'&&view.id)DIRTY.add(view.id);clearTimeout(T);T=setTimeout(persist,300);xSoon()};
+function stubA(a){if(a.stub)return a;return{stub:true,id:a.id,obraId:a.obraId,numero:a.numero,fecha:a.fecha,asistentes:a.asistentes||[],nFotos:(a.fotos||[]).length}}
+const idxState=()=>({...S,actas:S.actas.map(stubA)});
+let persBusy=Promise.resolve();
+function persist(){persBusy=persBusy.then(async()=>{for(const id of [...DIRTY]){const a=S.actas.find(x=>x.id===id);if(a&&!a.stub)await kvSet('a:'+id,a);DIRTY.delete(id)}await kvSet('state',idxState());autoCopia()}).catch(er=>console.error(er));return persBusy}
+function normA(a){a.fotos=a.fotos||[];a.asistentes=a.asistentes||[];a.ordenes=a.ordenes||[];return a}
+async function fullActa(id){const a=S.actas.find(x=>x.id===id);if(a&&!a.stub)return a;const r=await kvGet('a:'+id);return r?normA(r):null}
+async function fullActasOf(oid){const out=[];for(const a of S.actas.filter(x=>x.obraId===oid)){const f=await fullActa(a.id);if(f)out.push(f)}return out}
+async function cargarA(id){const i=S.actas.findIndex(x=>x.id===id);if(i<0)return false;if(!S.actas[i].stub)return true;let r=await kvGet('a:'+id);
+  if(!r&&DIR){try{if(await xPerm()){const d=await xDir();const fh=await d.getFileHandle('obra-'+S.actas[i].obraId+'.json');const x=JSON.parse(await(await fh.getFile()).text());r=(x.actas||[]).find(a=>a.id===id)}}catch(_){}}
+  if(!r){alert('No se encuentran en este dispositivo los datos de esta acta. Pulsa «Sincronizar con la carpeta» en Inicio para traerlos desde Intercambio.');return false}
+  S.actas[i]=normA(r);return true}
+async function descargar(){await persist();S.actas=S.actas.map(a=>(a.stub||(view.name==='acta'&&a.id===view.id))?a:stubA(a))}
+async function migrarA(){let ch=false;for(let i=0;i<S.actas.length;i++){const a=S.actas[i];if(!a.stub){delete a.bandeja;await kvSet('a:'+a.id,a);S.actas[i]=stubA(a);ch=true}}if(ch)await kvSet('state',idxState())}
+async function adoptar(){const keep=[];let falta=0;for(const a of S.actas){if(!a.stub){delete a.bandeja;await kvSet('a:'+a.id,a);keep.push(stubA(a))}else if(await kvGet('a:'+a.id))keep.push(a);else falta++}S.actas=keep;DIRTY.clear();if(falta)alert(falta+' acta(s) de esa copia no traen sus datos (es una copia automática). Pulsa «Sincronizar con la carpeta» para traerlas desde Intercambio.')}
 const A=()=>S.actas.find(x=>x.id===view.id);
 const obraOf=a=>S.obras.find(o=>o.id===a.obraId);
 const O=()=>S.obras.find(x=>x.id===view.id);
@@ -108,7 +123,7 @@ async function btnPend(){const n=await volcarPendientes();if(n<0)alert('No se pu
 function avisoPend(){const n=pendIds().length;return n?`<div class="card" style="border-left:5px solid #b3261e"><b>${n} foto${n>1?'s':''} original${n>1?'es':''} pendiente${n>1?'s':''} de guardar</b><p class="mut">Se guardarán en la carpeta del informe en cuanto concedas permiso.</p><button onclick="btnPend()">Guardar ahora</button></div>`:''}
 async function abrirRafaga(ref){
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){alert('Este navegador no permite usar la cámara dentro de la app. Usa Hacer foto o Galería.');return}
-  const e=A(),ob=obraOf(e);e.bandeja=e.bandeja||[];
+  const e=A(),ob=obraOf(e);BAND=[];
   let stream;
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:4096},height:{ideal:3072}},audio:false})}
   catch(er){alert('No se pudo abrir la cámara: '+(er.message||er));return}
@@ -123,25 +138,21 @@ async function abrirRafaga(ref){
       if(!blob){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.95))}
       const f=new File([blob],'foto.jpg',{type:blob.type||'image/jpeg',lastModified:Date.now()});
       await guardarOriginales([f],ob,e,true);
-      const r=await reduce(f,1600,'image/jpeg');const it={id:uid(),...r,pie:''};e.bandeja.push(it);nuevas.push(it.id);save();n++;
+      const r=await reduce(f,1280,'image/jpeg');const it={id:uid(),...r,pie:''};BAND.push(it);nuevas.push(it.id);n++;
       ov.querySelector('#rafn').textContent=n+(n===1?' foto':' fotos')}
     catch(er){alert('Error al hacer la foto: '+(er.message||er))}
     b.style.opacity='1';busy=false}}
-let TRAYREF=null;
-function abrirBandeja(ref,sel){
-  const e=A();e.bandeja=e.bandeja||[];TRAYREF=ref;const nuevas=new Set(sel||[]);const old=document.getElementById('tray');if(old)old.remove();
+let TRAYREF=null,BAND=[];
+function abrirBandeja(ref){
+  TRAYREF=ref;const old=document.getElementById('tray');if(old)old.remove();
   const ov=document.createElement('div');ov.id='tray';ov.className='ann';ov.style.cssText='background:#f2f4f7;display:block;overflow:auto;padding:12px 12px 90px';
-  ov.innerHTML=`<h3>Bandeja de fotos (${e.bandeja.length})</h3><p class="mut">Marca las fotos que quieras añadir a esta ficha. Los originales ya están guardados en la carpeta. Las que no uses quedan en la bandeja para otras fichas.</p>${e.bandeja.map(b=>`<label class="ph" style="display:flex;align-items:center"><input type="checkbox" data-id="${b.id}" style="width:28px;height:28px;flex:0 0 auto" ${nuevas.has(b.id)?'checked':''}><img src="${b.data}" style="width:130px"></label>`).join('')||'<p>La bandeja está vacía.</p>'}<div style="position:fixed;left:0;right:0;bottom:0;background:#fff;padding:10px;box-shadow:0 -2px 6px #0003"><button onclick="bandejaAdd()">Añadir marcadas a la ficha</button><button class="sec" onclick="bandejaQuitar()">Quitar marcadas</button><button class="sec" onclick="cerrarBandeja()">Cerrar</button></div>`;
+  ov.innerHTML=`<h3>Ráfaga terminada: ${BAND.length} fotos</h3><p class="mut">Los originales ya están guardados en la carpeta. Marca las fotos que quieras añadir al acta. Las que no marques no se guardan en la app (siguen en la carpeta).</p>${BAND.map(b=>`<label class="ph" style="display:flex;align-items:center"><input type="checkbox" data-id="${b.id}" style="width:28px;height:28px;flex:0 0 auto"><img src="${b.data}" style="width:130px"></label>`).join('')}<div style="position:fixed;left:0;right:0;bottom:0;background:#fff;padding:10px;box-shadow:0 -2px 6px #0003"><button onclick="bandejaAdd()">Añadir marcadas al acta</button><button class="sec" onclick="cerrarBandeja()">Terminar</button></div>`;
   document.body.appendChild(ov)}
 const bandejaSel=()=>[...document.querySelectorAll('#tray input[type=checkbox]:checked')].map(x=>x.dataset.id);
-function cerrarBandeja(){const t=document.getElementById('tray');if(t)t.remove();render()}
-function bandejaAdd(){const e=A(),ids=bandejaSel();if(!ids.length){toast('Marca alguna foto');return}const dest=e.fotos;
-  ids.forEach(id=>{const i=e.bandeja.findIndex(x=>x.id===id);if(i>=0){const r={...e.bandeja[i]};delete r.id;r.pie='';r.doc=false;dest.push(r);e.bandeja.splice(i,1)}});
-  save();cerrarBandeja();toast('✔ '+ids.length+' foto'+(ids.length>1?'s':'')+' añadida'+(ids.length>1?'s':'')+' a la ficha')}
-function bandejaQuitar(){const e=A(),ids=bandejaSel();if(!ids.length){toast('Marca alguna foto');return}
-  if(!confirm('¿Quitar '+ids.length+' foto(s) de la bandeja? Los originales siguen en la carpeta.'))return;
-  e.bandeja=e.bandeja.filter(x=>!ids.includes(x.id));save();abrirBandeja(TRAYREF)}
-
+function cerrarBandeja(){const t=document.getElementById('tray');if(t)t.remove();BAND=[];render()}
+function bandejaAdd(){const e=A(),ids=bandejaSel();if(!ids.length){toast('Marca alguna foto');return}
+  ids.forEach(id=>{const it=BAND.find(x=>x.id===id);if(it){const r={...it};delete r.id;r.pie='';r.doc=false;e.fotos.push(r)}});
+  save();cerrarBandeja();toast('✔ '+ids.length+' foto'+(ids.length>1?'s':'')+' añadida'+(ids.length>1?'s':'')+' al acta')}
 
 const XDIR='Intercambio';let XT=null,xBusy=false;
 const xName=o=>'obra-'+o.id+'.json';
@@ -150,7 +161,7 @@ const xOn=()=>!!DIR&&S.fmt.intercambio!==false;
 const xPerm=async()=>{try{return (await DIR.queryPermission({mode:'readwrite'}))==='granted'}catch(_){return false}};
 function xObra(){try{if(view.name==='obra')return O()||null;if(view.name==='acta'){const a=A();return a?obraOf(a)||null:null}}catch(_){}return null}
 function xTouch(){const o=xObra();if(o)o.mod=Date.now()}
-async function xWriteObra(o){if(!o.mod)o.mod=Date.now();const d=await xDir();const fh=await d.getFileHandle(xName(o),{create:true});const w=await fh.createWritable();await w.write(JSON.stringify({tipo:'obra',version:1,obra:o,actas:S.actas.filter(a=>a.obraId===o.id)}));await w.close()}
+async function xWriteObra(o){if(!o.mod)o.mod=Date.now();const d=await xDir();const fh=await d.getFileHandle(xName(o),{create:true});const w=await fh.createWritable();await w.write(JSON.stringify({tipo:'obra',version:1,obra:o,actas:await fullActasOf(o.id)}));await w.close()}
 async function xWriteCur(){if(!xOn()||xBusy)return;try{if(!await xPerm())return;const o=xObra();if(o&&o.mod)await xWriteObra(o)}catch(_){}}
 function xSoon(){clearTimeout(XT);XT=setTimeout(xWriteCur,5000)}
 async function sincronizar(silent){
@@ -162,23 +173,28 @@ async function sincronizar(silent){
     for await(const [n,h] of d.entries()){if(h.kind!=='file'||!/^obra-.+\.json$/.test(n))continue;
       try{const x=JSON.parse(await(await h.getFile()).text());const r=x.obra;if(!r||!r.id)continue;const ra=x.actas||[];seen.add(r.id);
         const i=S.obras.findIndex(o=>o.id===r.id);
-        if(i<0){S.obras.push(r);S.actas.push(...ra);nu++}
-        else{const l=S.obras[i],rm=r.mod||0,lm=l.mod||0;
-          if(rm>lm){S.obras[i]=r;S.actas=S.actas.filter(a=>a.obraId!==r.id).concat(ra);ac++}
+        const poner=async()=>{const nuevos=new Set(ra.map(a=>a.id));for(const a of S.actas.filter(x=>x.obraId===r.id&&!nuevos.has(x.id)))await kvDel('a:'+a.id);
+          S.actas=S.actas.filter(a=>a.obraId!==r.id);
+          for(const a of ra){normA(a);if(view.name==='acta'&&view.id===a.id){S.actas.push(a);DIRTY.add(a.id)}else{await kvSet('a:'+a.id,a);S.actas.push(stubA(a))}}};
+        if(i<0){S.obras.push(r);await poner();nu++}
+        else{const l=S.obras[i],rm=r.mod||0,lm=l.mod||0;let falta=false;for(const a of S.actas.filter(x=>x.obraId===l.id&&x.stub)){if(!(await kvGet('a:'+a.id))){falta=true;break}}
+          if(rm>lm||falta){S.obras[i]=r;await poner();ac++}
           else if(rm<lm){await xWriteObra(l);su++}
           else ig++}}catch(_){}}
     for(const o of S.obras)if(!seen.has(o.id)){await xWriteObra(o);su++}
-    norm();await kvSet('state',S);
+    norm();await persist();
     if(nu||ac||!silent){render();toast('🔄 Sincronizado · nuevas: '+nu+' · actualizadas desde la carpeta: '+ac+' · enviadas a la carpeta: '+su+' · sin cambios: '+ig)}}
   catch(e){if(!silent)alert('Error al sincronizar: '+(e.message||e))}
   xBusy=false}
 async function xBorrar(id){if(!xOn())return;try{if(!await xPerm())return;const d=await xDir();await d.removeEntry('obra-'+id+'.json')}catch(_){}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(XT);xWriteCur()}else sincronizar(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(XT);xWriteCur();persist()}else sincronizar(true)});
 function abrirGuia(){window.open('guia.pdf','_blank')}
-function go(name,id){view={name,id};render();scrollTo(0,0)}
+function go(name,id){
+  if(name==='acta'&&id){const a=S.actas.find(x=>x.id===id);if(a&&a.stub){cargarA(id).then(ok=>{if(ok){view={name,id};render();scrollTo(0,0)}});return}}
+  view={name,id};render();scrollTo(0,0);if(name!=='acta')descargar()}
 function render(){
   $('#app').innerHTML=avisoPend()+({home:vHome,obra:vObra,acta:vActa,ajustes:vAjustes,acerca:vAcerca})[view.name]();
-  $('#tt').textContent=({home:'Actas de obra',obra:'Obra',acta:'Acta',ajustes:'Ajustes',acerca:'Acerca de'})[view.name];
+  $('#tt').textContent=({home:'ACTAS DE OBRA',obra:'Obra',acta:'Acta',ajustes:'Ajustes',acerca:'Acerca de'})[view.name];
   document.querySelectorAll('[data-k]').forEach(el=>{const h=()=>{const o=target(el.dataset.t);o[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;save()};el.oninput=h;el.onchange=h});
 }
 function vHome(){
@@ -188,7 +204,7 @@ function vHome(){
     const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero);
     h+=`<div class="card" style="border-left:8px solid ${o.color||'#d9d9d9'}"><h3>${esc(o.expediente)||'(sin expediente)'}</h3><div class="mut">${esc(o.obra)}</div>
     <button onclick="nuevaActa('${o.id}')">+ Nueva acta (nº ${(+o.contador||0)+1})</button><button class="sec" onclick="go('obra','${o.id}')">Datos de la obra</button>
-    ${as.map(a=>`<div class="chk" onclick="go('acta','${a.id}')"><b>Acta ${a.numero}</b><small>${esc(a.fecha)} · ${a.fotos.length} fotos</small></div>`).join('')}</div>`});
+    ${as.map(a=>`<div class="chk" onclick="go('acta','${a.id}')"><b>Acta ${a.numero}</b><small>${esc(a.fecha)} · ${a.stub?a.nFotos:a.fotos.length} fotos</small></div>`).join('')}</div>`});
   return h}
 function vObra(){const o=O();
   return `<div class="card"><label>Expediente</label><input type="text" data-t="o" data-k="expediente" value="${esc(o.expediente)}">
@@ -217,7 +233,7 @@ function vActa(){const a=A(),o=obraOf(a);
   <div class="card"><h3>Fotos y documentos (${a.fotos.length})</h3>
   <label class="sec" style="display:inline-block;background:#1f4e79;color:#fff;padding:11px 14px;border-radius:8px">📷 Hacer foto<input type="file" accept="image/*" capture="environment" hidden onchange="addFotos(this)"></label>
   <label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">🖼 Galería<input type="file" accept="image/*" multiple hidden onchange="addFotos(this)"></label>
-  <button style="margin-top:6px" onclick="abrirRafaga('a')">📸 Ráfaga</button>${(a.bandeja||[]).length?`<button class="sec" style="margin-top:6px" onclick="abrirBandeja('a')">📥 Bandeja (${a.bandeja.length})</button>`:''}
+  <button style="margin-top:6px" onclick="abrirRafaga('a')">📸 Ráfaga</button>
   ${a.fotos.map((f,i)=>`<div class="ph"><img src="${f.data}"><div class="f"><input type="text" id="pie${i}" placeholder="Pie de foto" value="${esc(f.pie)}" oninput="A().fotos[${i}].pie=this.value;save()"><button class="sec" onclick="dictar('pie${i}')">🎤 Dictar pie</button><label class="chk" style="border:0"><input type="checkbox" ${f.doc?'checked':''} onchange="A().fotos[${i}].doc=this.checked;save()">Esquema/documento (va al final)</label>
   <button onclick="editFoto(${i})">✏ Marcar</button>${f.orig?`<button class="sec" onclick="restFoto(${i})">↺ Original</button>`:''}<button class="sec" onclick="moveFoto(${i},-1)">↑</button><button class="sec" onclick="moveFoto(${i},1)">↓</button><button class="red" onclick="delFoto(${i})">✕</button></div></div>`).join('')}</div>
   <button class="red" onclick="delActa()">Borrar acta</button>
@@ -238,7 +254,7 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="subcarpeta" ${f.subcarpeta?'checked':''}>Crear una subcarpeta por obra (nombre del expediente)</label>
   <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="guardarOrig" ${f.guardarOrig!==false?'checked':''}>Guardar también las fotos originales (alta resolución) en la subcarpeta «Fotos»</label>
   <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="intercambio" ${f.intercambio!==false?'checked':''}>Intercambio de obras y actas con la carpeta (subcarpeta «Intercambio») para compartirlas con otros dispositivos</label>`:'<p class="mut">Este navegador no permite elegir una carpeta. Los Word se comparten con el menú de Android.</p>'}</div>
-  <div class="card"><h3>Copia de seguridad</h3><p class="mut">${DIR?'Con carpeta elegida, la copia se guarda en ella. «actas-autocopia.json» se actualiza sola al generar cada Word y cada 10 min de uso. Última: '+esc(localStorage.getItem('ultimaCopia')||'ninguna'):'Elige una carpeta de guardado para activar la copia automática.'}</p><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
+  <div class="card"><h3>Copia de seguridad</h3><p class="mut">${DIR?'Con carpeta elegida, la copia se guarda en ella. «actas-autocopia.json» se actualiza sola al generar cada Word y cada 10 min de uso; guarda los ajustes, las obras y la lista de actas (los datos de cada acta están en el archivo de su obra en la subcarpeta Intercambio). Última: '+esc(localStorage.getItem('ultimaCopia')||'ninguna'):'Elige una carpeta de guardado para activar la copia automática.'}</p><button onclick="exportar()">Exportar JSON</button><label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">Importar<input type="file" accept=".json" hidden onchange="importar(this)"></label></div>
   <div class="card"><button class="sec" onclick="go('acerca')">Acerca de · versión ${VERSION}</button></div>`}
 function vAcerca(){return `<div class="card" style="text-align:center"><img src="icon-192.png" style="width:96px;border-radius:18px"><h3>Actas de obra</h3><div class="mut">Versión ${VERSION} · ${FECHA_V}</div></div>
   <div class="card"><h3>Ayuda</h3><p>Guía de uso de la aplicación: instalación, ajustes, actas, fotos, copias de seguridad y problemas frecuentes.</p><a href="guia.pdf" target="_blank" rel="noopener" style="display:block;text-align:center;background:#1f4e79;color:#fff;padding:13px;border-radius:8px;text-decoration:none;font-size:16px">📖 Abrir la guía de uso (PDF)</a></div>
@@ -249,12 +265,12 @@ function vAcerca(){return `<div class="card" style="text-align:center"><img src=
   <h3>Sitio</h3><p class="mut">https://chocarat.github.io/actas/</p></div>
   <button class="sec" onclick="go('ajustes')">Volver</button>`}
 function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licencia:'',lugar:'',contador:0,color:'#d9d9d9',logos:[],personas:[],promotor:'',contrata:'',proyecto:'',v:2,mod:Date.now()};S.obras.push(o);save();go('obra',o.id)}
-function delObra(){if(confirm('¿Borrar la obra y todas sus actas?\n\nSe borrará también su archivo de la carpeta Intercambio. Si la tienes en otro dispositivo, bórrala allí también para que no vuelva a aparecer.')){const id=view.id;S.actas=S.actas.filter(a=>a.obraId!==id);S.obras=S.obras.filter(o=>o.id!==id);xBorrar(id);save();go('home')}}
+function delObra(){if(confirm('¿Borrar la obra y todas sus actas?\n\nSe borrará también su archivo de la carpeta Intercambio. Si la tienes en otro dispositivo, bórrala allí también para que no vuelva a aparecer.')){const id=view.id;S.actas.filter(a=>a.obraId===id).forEach(a=>{kvDel('a:'+a.id);DIRTY.delete(a.id)});S.actas=S.actas.filter(a=>a.obraId!==id);S.obras=S.obras.filter(o=>o.id!==id);xBorrar(id);save();go('home')}}
 function nuevaActa(oid){const o=S.obras.find(x=>x.id===oid);const prev=S.actas.filter(a=>a.obraId===oid).sort((a,b)=>b.numero-a.numero)[0];
   const n=(+o.contador||0)+1;o.contador=n;o.mod=Date.now();
   const a={id:uid(),obraId:oid,numero:n,fecha:new Date().toISOString().slice(0,10),asistentes:prev?[...prev.asistentes]:[],observaciones:'',ordenes:[],fotos:[]};
-  S.actas.push(a);save();go('acta',a.id)}
-function delActa(){if(confirm('¿Borrar esta acta?')){const ob=obraOf(A());if(ob)ob.mod=Date.now();S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
+  S.actas.push(a);DIRTY.add(a.id);save();go('acta',a.id)}
+function delActa(){if(confirm('¿Borrar esta acta?')){const ob=obraOf(A());if(ob)ob.mod=Date.now();kvDel('a:'+view.id);DIRTY.delete(view.id);S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
 function curObra(){return view.name==='obra'?O():obraOf(A())}
 function addPersona(){const n=$('#nn').value.trim();if(!n)return;const o=curObra(),p={id:uid(),grupo:$('#ng').value,cargo:$('#nc').value.trim(),nombre:n};o.personas.push(p);if(view.name==='acta')A().asistentes.push(p.id);save();render()}
 function delPersona(id){const o=O();o.personas=o.personas.filter(p=>p.id!==id);save();render()}
@@ -308,8 +324,8 @@ async function importarObra(inp){let n=0,u=0;try{for(const f of inp.files){const
     else{S.obras.push(ob);n++}}}}
   catch(e){alert('Archivo no válido: '+e.message)}
   inp.value='';norm();save();render();if(n||u)alert('Obras añadidas: '+n+' · actualizadas: '+u)}
-async function reduce(file,max,type){const b=await createImageBitmap(file);const k=Math.min(1,max/Math.max(b.width,b.height));const w=Math.round(b.width*k),h=Math.round(b.height*k);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(b,0,0,w,h);return{data:c.toDataURL(type,.85),w,h}}
-async function addFotos(inp){try{const fl=[...inp.files];await guardarOriginales(fl,obraOf(A()),A());for(const f of fl){const r=await reduce(f,1600,'image/jpeg');A().fotos.push({...r,pie:'',doc:false})}}catch(e){alert('Error con la foto: '+e.message)}inp.value='';save();render()}
+async function reduce(file,max,type,qual){const b=await createImageBitmap(file);const k=Math.min(1,max/Math.max(b.width,b.height));const w=Math.round(b.width*k),h=Math.round(b.height*k);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(b,0,0,w,h);return{data:c.toDataURL(type,qual||.8),w,h}}
+async function addFotos(inp){try{const fl=[...inp.files];await guardarOriginales(fl,obraOf(A()),A());for(const f of fl){const r=await reduce(f,1280,'image/jpeg');A().fotos.push({...r,pie:'',doc:false})}}catch(e){alert('Error con la foto: '+e.message)}inp.value='';save();render()}
 async function setLogo(inp){const f=inp.files[0];if(!f)return;const r=await reduce(f,500,'image/png');S.studio.logo=r.data;S.studio.lw=r.w;S.studio.lh=r.h;save();render()}
 async function addLogosObra(inp){try{for(const f of inp.files){const r=await reduce(f,500,'image/png');O().logos.push(r)}}catch(e){alert('Error con el logo: '+e.message)}inp.value='';save();render()}
 function delLogoObra(i){O().logos.splice(i,1);save();render()}
@@ -329,10 +345,10 @@ async function guardarEnCarpeta(blob,name,obra){
   const fh=await d.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();
   return DIR.name+(sub?'/'+d.name:'')+'/'+name}
 function dl(blob,name){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
-async function copiaEnCarpeta(nombre){
+async function copiaEnCarpeta(nombre,obj){
   if(!DIR)return null;
   const fh=await DIR.getFileHandle(nombre,{create:true});const w=await fh.createWritable();
-  await w.write(new Blob([JSON.stringify(S)],{type:'application/json'}));await w.close();
+  await w.write(new Blob([JSON.stringify(obj||idxState())],{type:'application/json'}));await w.close();
   localStorage.setItem('ultimaCopia',new Date().toLocaleString('es-ES'));return DIR.name+'/'+nombre}
 async function autoCopia(forzar){
   if(!DIR)return;
@@ -342,10 +358,11 @@ async function autoCopia(forzar){
     await copiaEnCarpeta('actas-autocopia.json');localStorage.setItem('ultimaCopiaMs',Date.now())}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autoCopia()});
 async function exportar(){
+  const full=[];for(const a of S.actas){const f=await fullActa(a.id);if(f)full.push(f)}const obj={...idxState(),actas:full};
   const n='actas-backup-'+new Date().toISOString().slice(0,10)+'.json';
-  if(DIR&&await permisoDir()){try{const r=await copiaEnCarpeta(n);alert('✔ Copia guardada en: '+r);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se descargará.')}}
-  dl(new Blob([JSON.stringify(S)],{type:'application/json'}),n)}
-async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());norm();await kvSet('state',S);go('home')}}
+  if(DIR&&await permisoDir()){try{const r=await copiaEnCarpeta(n,obj);alert('✔ Copia guardada en: '+r);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se descargará.')}}
+  dl(new Blob([JSON.stringify(obj)],{type:'application/json'}),n)}
+async function importar(inp){const f=inp.files[0];if(f){const t=await f.text();if(/^\s*\{\s*"tipo"\s*:\s*"obras?"/.test(t)){alert('Este archivo es de una obra. Impórtalo desde Inicio › Importar obra.');inp.value='';return}}if(f&&confirm('Esto reemplaza los datos actuales. ¿Continuar?')){S=JSON.parse(await f.text());await adoptar();norm();await persist();go('home')}}
 const b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
 const fmtL=f=>f?new Date(f+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
 const capitalizar=fin;
@@ -426,6 +443,6 @@ async function generar0(){
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
 window.addEventListener('unhandledrejection',e=>alert('Error: '+(e.reason&&e.reason.message||e.reason)));
-(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();render();sincronizar(true);
+(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();await migrarA();render();sincronizar(true);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
 </script></body></html>
