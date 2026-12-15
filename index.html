@@ -61,10 +61,10 @@ function migrar(){S.obras.forEach(o=>{
   });
   o.personas=out;o.promotor=o.promotor||'';o.contrata=o.contrata||'';o.proyecto=o.proyecto||'';o.v=2})}
 const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','Georgia','Segoe UI'];
-const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false};
+const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false,ordPrev:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='2.0',FECHA_V='13/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='2.1',FECHA_V='15/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -76,11 +76,12 @@ const kvGet=async k=>{const db=await dbp;return new Promise(r=>{const q=db.trans
 const kvSet=async(k,v)=>{const db=await dbp;return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r()})};
 const DIRTY=new Set();
 const save=()=>{xTouch();if(view.name==='acta'&&view.id)DIRTY.add(view.id);clearTimeout(T);T=setTimeout(persist,300);xSoon()};
-function stubA(a){if(a.stub)return a;return{stub:true,id:a.id,obraId:a.obraId,numero:a.numero,fecha:a.fecha,asistentes:a.asistentes||[],nFotos:(a.fotos||[]).length}}
+const ordsOf=a=>(a.ordenes||[]).map((o,i)=>typeof o==='string'?{id:a.id+'_'+i,t:o,ej:null}:{id:o.id||(a.id+'_'+i),t:o.t||'',ej:o.ej||null});
+function stubA(a){if(a.stub)return a;return{stub:true,id:a.id,obraId:a.obraId,numero:a.numero,fecha:a.fecha,asistentes:a.asistentes||[],ords:ordsOf(a),nFotos:(a.fotos||[]).length}}
 const idxState=()=>({...S,actas:S.actas.map(stubA)});
 let persBusy=Promise.resolve();
 function persist(){persBusy=persBusy.then(async()=>{for(const id of [...DIRTY]){const a=S.actas.find(x=>x.id===id);if(a&&!a.stub)await kvSet('a:'+id,a);DIRTY.delete(id)}await kvSet('state',idxState());autoCopia()}).catch(er=>console.error(er));return persBusy}
-function normA(a){a.fotos=a.fotos||[];a.asistentes=a.asistentes||[];a.ordenes=a.ordenes||[];return a}
+function normA(a){a.fotos=a.fotos||[];a.asistentes=a.asistentes||[];a.ordenes=(a.ordenes||[]).map((x,i)=>typeof x==='string'?{id:a.id+'_'+i,t:x,ej:null}:(x.id?x:Object.assign(x,{id:a.id+'_'+i})));a.firmantes=a.firmantes||[];return a}
 async function fullActa(id){const a=S.actas.find(x=>x.id===id);if(a&&!a.stub)return a;const r=await kvGet('a:'+id);return r?normA(r):null}
 async function fullActasOf(oid){const out=[];for(const a of S.actas.filter(x=>x.obraId===oid)){const f=await fullActa(a.id);if(f)out.push(f)}return out}
 async function cargarA(id){const i=S.actas.findIndex(x=>x.id===id);if(i<0)return false;if(!S.actas[i].stub)return true;let r=await kvGet('a:'+id);
@@ -88,6 +89,7 @@ async function cargarA(id){const i=S.actas.findIndex(x=>x.id===id);if(i<0)return
   if(!r){alert('No se encuentran en este dispositivo los datos de esta acta. Pulsa «Sincronizar con la carpeta» en Inicio para traerlos desde Intercambio.');return false}
   S.actas[i]=normA(r);return true}
 async function descargar(){await persist();S.actas=S.actas.map(a=>(a.stub||(view.name==='acta'&&a.id===view.id))?a:stubA(a))}
+async function rellenarOrds(){let ch=false;for(const a of S.actas){if(a.stub&&!a.ords){const r=await kvGet('a:'+a.id);if(r){normA(r);a.ords=ordsOf(r);ch=true}}}if(ch)await kvSet('state',idxState())}
 async function migrarA(){let ch=false;for(let i=0;i<S.actas.length;i++){const a=S.actas[i];if(!a.stub){delete a.bandeja;await kvSet('a:'+a.id,a);S.actas[i]=stubA(a);ch=true}}if(ch)await kvSet('state',idxState())}
 async function adoptar(){const keep=[];let falta=0;for(const a of S.actas){if(!a.stub){delete a.bandeja;await kvSet('a:'+a.id,a);keep.push(stubA(a))}else if(await kvGet('a:'+a.id))keep.push(a);else falta++}S.actas=keep;DIRTY.clear();if(falta)alert(falta+' acta(s) de esa copia no traen sus datos (es una copia automática). Pulsa «Sincronizar con la carpeta» para traerlas desde Intercambio.')}
 const A=()=>S.actas.find(x=>x.id===view.id);
@@ -201,8 +203,8 @@ function vHome(){
   let h='<button class="big" onclick="nuevaObra()">+ Nueva obra</button><label style="display:block;text-align:center;background:#e3e8ef;color:#1f4e79;padding:13px;border-radius:8px;margin:4px 0">📥 Importar obra desde archivo<input type="file" accept=".json,application/json" multiple hidden onchange="importarObra(this)"></label>'+(DIR&&S.fmt.intercambio!==false?'<button class="sec" style="width:100%;padding:13px;margin:4px 0" onclick="sincronizar()">🔄 Sincronizar con la carpeta</button>':'')+'<div style="height:12px"></div>';
   if(!S.obras.length)h+='<p class="mut">Crea tu primera obra y revisa antes los Ajustes (⚙): logo, estudio, firmante y formato.</p>';
   S.obras.forEach(o=>{
-    const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero);
-    h+=`<div class="card" style="border-left:8px solid ${o.color||'#d9d9d9'}"><h3>${esc(o.expediente)||'(sin expediente)'}</h3><div class="mut">${esc(o.obra)}</div>
+    const as=S.actas.filter(a=>a.obraId===o.id).sort((a,b)=>b.numero-a.numero),np=ordenesObraSync(o.id).filter(x=>!x.ej).length;
+    h+=`<div class="card" style="border-left:8px solid ${o.color||'#d9d9d9'}"><h3>${esc(o.expediente)||'(sin expediente)'}</h3><div class="mut">${esc(o.obra)}</div>${np?`<div class="mut" style="color:#b3261e">⚠ ${np} ${np>1?'órdenes pendientes':'orden pendiente'}</div>`:''}
     <button onclick="nuevaActa('${o.id}')">+ Nueva acta (nº ${(+o.contador||0)+1})</button><button class="sec" onclick="go('obra','${o.id}')">Datos de la obra</button>
     ${as.map(a=>`<div class="chk" onclick="go('acta','${a.id}')"><b>Acta ${a.numero}</b><small>${esc(a.fecha)} · ${a.stub?a.nFotos:a.fotos.length} fotos</small></div>`).join('')}</div>`});
   return h}
@@ -214,6 +216,7 @@ function vObra(){const o=O();
   <label>Localidad (para la firma)</label><input type="text" data-t="o" data-k="lugar" value="${esc(o.lugar)}">
   <label>Último nº de acta emitida</label><input type="number" data-t="o" data-k="contador" value="${esc(o.contador)}">
   <label>Color de sombreado de las tablas y títulos</label><input type="color" data-t="o" data-k="color" value="${o.color||'#d9d9d9'}"></div>
+  ${hojaUI(o)}
   <div class="card"><h3>Logos de esta obra (ayuntamiento, etc.)</h3>${o.logos.map((l,i)=>`<div class="lg"><img src="${l.data}"><button class="red" onclick="delLogoObra(${i})">✕</button></div>`).join('')}
   <label>Añadir logos</label><input type="file" accept="image/*" multiple onchange="addLogosObra(this)"><p class="mut">Salen en la cabecera, a la derecha. El logo del estudio (a la izquierda) se configura en Ajustes.</p></div>
   <div class="card"><h3>Agentes e intervinientes</h3>${GRUPOS.map(g=>grupoObraUI(g,o)).join('')}${addPersonaUI()}</div>
@@ -223,13 +226,14 @@ function addPersonaUI(){return `<div style="margin-top:10px;padding-top:8px;bord
   <input type="text" id="nc" list="cargos" placeholder="Cargo o función (Jefe de obra, Dirección de obra…)" style="margin-top:6px"><datalist id="cargos">${[...new Set(GRUPOS.flatMap(g=>g.cargos))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="row" style="margin-top:6px"><input type="text" id="nn" placeholder="Nombre y apellidos"><button onclick="addPersona()">Añadir</button></div></div>`}
 function asistUI(a,o){return GRUPOS.map(g=>{const ps=ordenar(g,o.personas.filter(p=>p.grupo===g.k));if(!ps.length)return '';
-  return `<div style="margin-top:10px"><b>${g.t}</b>${g.noEnt||!o[g.k]?'':` <span class="mut">· ${esc(o[g.k])}</span>`}</div>`+ps.map(p=>`<label class="chk"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.cargo)}</small></span></label>`).join('')}).join('')}
+  return `<div style="margin-top:10px"><b>${g.t}</b>${g.noEnt||!o[g.k]?'':` <span class="mut">· ${esc(o[g.k])}</span>`}</div>`+ps.map(p=>`<div class="chk"><label style="display:flex;gap:10px;align-items:center;flex:1;margin:0;font-size:inherit;color:inherit"><input type="checkbox" ${a.asistentes.includes(p.id)?'checked':''} onchange="toggleAs('${p.id}',this.checked)"><span><b>${esc(p.nombre)}</b><br><small>${esc(p.cargo)}</small></span></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-size:13px;color:#555"><input type="checkbox" ${(a.firmantes||[]).includes(p.id)?'checked':''} onchange="toggleFirma('${p.id}',this.checked)">firma</label></div>`).join('')}).join('')}
 function vActa(){const a=A(),o=obraOf(a);
   return `<div class="card"><b>${esc(o.expediente)}</b><div class="mut">${esc(o.obra)}</div>
   <div class="row"><div><label>Acta nº</label><input type="number" data-t="a" data-k="numero" value="${esc(a.numero)}"></div><div><label>Fecha</label><input type="date" data-t="a" data-k="fecha" value="${esc(a.fecha)}"></div></div></div>
   <div class="card"><h3>Asistentes</h3>${asistUI(a,o)||'<p class="mut">Sin intervinientes: añádelos aquí abajo.</p>'}${addPersonaUI()}</div>
+  ${ordPrevUI(a,o)}
   <div class="card"><h3>Observaciones</h3><textarea id="obs" style="min-height:220px" data-t="a" data-k="observaciones">${esc(a.observaciones)}</textarea><button class="sec" onclick="dictar('obs')">🎤 Dictar</button></div>
-  <div class="card"><h3>Órdenes y determinaciones</h3>${a.ordenes.map((t,i)=>`<textarea id="or${i}" oninput="A().ordenes[${i}]=this.value;save()">${esc(t)}</textarea><button class="sec" onclick="dictar('or${i}')">🎤</button><button class="red" onclick="delOrden(${i})">✕</button>`).join('')}<div><button onclick="addOrden()">+ Añadir orden</button></div></div>
+  <div class="card"><h3>Órdenes y determinaciones</h3>${a.ordenes.map((o,i)=>`<textarea id="or${i}" oninput="A().ordenes[${i}].t=this.value;save()">${esc(o.t)}</textarea><button class="sec" onclick="dictar('or${i}')">🎤</button><button class="red" onclick="delOrden(${i})">✕</button>`).join('')}<div><button onclick="addOrden()">+ Añadir orden</button></div></div>
   <div class="card"><h3>Fotos y documentos (${a.fotos.length})</h3>
   <label class="sec" style="display:inline-block;background:#1f4e79;color:#fff;padding:11px 14px;border-radius:8px">📷 Hacer foto<input type="file" accept="image/*" capture="environment" hidden onchange="addFotos(this)"></label>
   <label style="display:inline-block;background:#e3e8ef;color:#1f4e79;padding:11px 14px;border-radius:8px">🖼 Galería<input type="file" accept="image/*" multiple hidden onchange="addFotos(this)"></label>
@@ -248,6 +252,7 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <label>Tamaño del texto (pt)</label><select data-t="f" data-k="size">${opts([9,9.5,10,10.5,11,12],f.size)}</select>
   <label>Fotos por fila</label><select data-t="f" data-k="porFila">${opts([1,2],f.porFila)}</select>
   <label>Alto máximo de cada foto (cm)</label><input type="number" step="0.5" min="4" max="22" data-t="f" data-k="alto" value="${esc(f.alto)}">
+  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="ordPrev" ${f.ordPrev?'checked':''}>Incluir en el acta el seguimiento de las órdenes de actas anteriores</label>
   <p class="mut">Con 9,5 cm caben dos fotos por página. Con más alto, las fotos son mayores pero van una por página. El color del sombreado se elige en cada obra.</p></div>
   <div class="card"><h3>Carpeta de guardado</h3>${hasDir?`<p class="mut">${DIR?'Carpeta actual: <b>'+esc(DIR.name)+'</b>. Los Word se guardan aquí automáticamente.':'Sin carpeta elegida: los Word se comparten con el menú de Android.'}</p>
   <button onclick="elegirCarpeta()">📁 ${DIR?'Cambiar carpeta':'Elegir o crear carpeta'}</button>${DIR?'<button class="sec" onclick="quitarCarpeta()">Quitar</button>':''}
@@ -268,14 +273,27 @@ function nuevaObra(){const o={id:uid(),expediente:'',obra:'',situacion:'',licenc
 function delObra(){if(confirm('¿Borrar la obra y todas sus actas?\n\nSe borrará también su archivo de la carpeta Intercambio. Si la tienes en otro dispositivo, bórrala allí también para que no vuelva a aparecer.')){const id=view.id;S.actas.filter(a=>a.obraId===id).forEach(a=>{kvDel('a:'+a.id);DIRTY.delete(a.id)});S.actas=S.actas.filter(a=>a.obraId!==id);S.obras=S.obras.filter(o=>o.id!==id);xBorrar(id);save();go('home')}}
 function nuevaActa(oid){const o=S.obras.find(x=>x.id===oid);const prev=S.actas.filter(a=>a.obraId===oid).sort((a,b)=>b.numero-a.numero)[0];
   const n=(+o.contador||0)+1;o.contador=n;o.mod=Date.now();
-  const a={id:uid(),obraId:oid,numero:n,fecha:new Date().toISOString().slice(0,10),asistentes:prev?[...prev.asistentes]:[],observaciones:'',ordenes:[],fotos:[]};
+  const a={id:uid(),obraId:oid,numero:n,fecha:new Date().toISOString().slice(0,10),asistentes:prev?[...prev.asistentes]:[],firmantes:prev?[...(prev.firmantes||[])]:[],observaciones:'',ordenes:[],fotos:[]};
   S.actas.push(a);DIRTY.add(a.id);save();go('acta',a.id)}
 function delActa(){if(confirm('¿Borrar esta acta?')){const ob=obraOf(A());if(ob)ob.mod=Date.now();kvDel('a:'+view.id);DIRTY.delete(view.id);S.actas=S.actas.filter(a=>a.id!==view.id);save();go('home')}}
 function curObra(){return view.name==='obra'?O():obraOf(A())}
 function addPersona(){const n=$('#nn').value.trim();if(!n)return;const o=curObra(),p={id:uid(),grupo:$('#ng').value,cargo:$('#nc').value.trim(),nombre:n};o.personas.push(p);if(view.name==='acta')A().asistentes.push(p.id);save();render()}
 function delPersona(id){const o=O();o.personas=o.personas.filter(p=>p.id!==id);save();render()}
-function toggleAs(id,on){const a=A();a.asistentes=a.asistentes.filter(x=>x!==id);if(on)a.asistentes.push(id);save()}
-function addOrden(){A().ordenes.push('');save();render()}
+function toggleAs(id,on){const a=A();a.asistentes=a.asistentes.filter(x=>x!==id);if(on)a.asistentes.push(id);else a.firmantes=(a.firmantes||[]).filter(x=>x!==id);save();render()}
+function toggleFirma(id,on){const a=A();a.firmantes=(a.firmantes||[]).filter(x=>x!==id);if(on){a.firmantes.push(id);if(!a.asistentes.includes(id))a.asistentes.push(id)}save();render()}
+function addOrden(){A().ordenes.push({id:uid(),t:'',ej:null});save();render()}
+let OFILT=true;
+function ordenesObraSync(oid){const out=[];S.actas.filter(x=>x.obraId===oid).sort((a,b)=>a.numero-b.numero).forEach(a=>{const l=a.stub?(a.ords||[]):ordsOf(a);l.forEach((o,i)=>{if(String(o.t||'').trim())out.push({actaId:a.id,numero:a.numero,fecha:a.fecha,idx:i+1,id:o.id,t:o.t,ej:o.ej||null})})});return out}
+async function setEj(actaId,ordId,on,porId){if(!await cargarA(actaId))return;const a=S.actas.find(x=>x.id===actaId);const o=(a.ordenes||[]).find(x=>x.id===ordId);if(!o)return;
+  if(on){const por=porId?S.actas.find(x=>x.id===porId):null;o.ej={fecha:por?por.fecha:new Date().toISOString().slice(0,10),acta:por?por.numero:null,actaId:porId||null}}else o.ej=null;
+  DIRTY.add(actaId);save();render()}
+function ordPrevUI(a,o){const ps=ordenesObraSync(o.id).filter(x=>x.numero<a.numero&&(!x.ej||x.ej.actaId===a.id));if(!ps.length)return '';
+  return `<div class="card"><h3>Órdenes de actas anteriores</h3><p class="mut">Marca las que se hayan ejecutado en esta visita.</p>${ps.map(x=>`<label class="chk"><input type="checkbox" ${x.ej?'checked':''} onchange="setEj('${x.actaId}','${x.id}',this.checked,'${a.id}')"><span><b>Acta ${x.numero} · ${fmtC(x.fecha)} · orden ${x.idx}</b><br><small>${esc(x.t)}</small></span></label>`).join('')}</div>`}
+function hojaUI(o){const all=ordenesObraSync(o.id),pend=all.filter(x=>!x.ej).length,lst=OFILT?all.filter(x=>!x.ej):all;
+  return `<div class="card"><h3>Hoja de órdenes</h3><div class="mut">${all.length?pend+' pendiente'+(pend!==1?'s':'')+' de '+all.length:'Todavía no hay órdenes en las actas de esta obra.'}</div>
+  ${all.length?`<label class="chk" style="border:0"><input type="checkbox" ${OFILT?'checked':''} onchange="OFILT=this.checked;render()">Mostrar solo las pendientes</label>`:''}
+  ${lst.map(x=>`<label class="chk"><input type="checkbox" ${x.ej?'checked':''} onchange="setEj('${x.actaId}','${x.id}',this.checked,null)"><span><b>Acta ${x.numero} · ${fmtC(x.fecha)} · orden ${x.idx}</b><br><small>${esc(x.t)}</small>${x.ej?`<br><small style="color:#2e7d32">Ejecutada el ${fmtC(x.ej.fecha)}${x.ej.acta?' (acta '+x.ej.acta+')':''}</small>`:''}</span></label>`).join('')}
+  ${all.length?'<button onclick="generarHoja()">📄 Generar hoja de órdenes (Word)</button>':''}</div>`}
 function delOrden(i){A().ordenes.splice(i,1);save();render()}
 function delFoto(i){A().fotos.splice(i,1);save();render()}
 function moveFoto(i,d){const f=A().fotos,j=i+d;if(j<0||j>=f.length)return;[f[i],f[j]]=[f[j],f[i]];save();render()}
@@ -382,7 +400,7 @@ async function generar0(){
   const bd={style:d.BorderStyle.SINGLE,size:4,color:'8C8C8C'},borders={top:bd,bottom:bd,left:bd,right:bd,insideHorizontal:bd,insideVertical:bd};
   const nb={style:d.BorderStyle.NONE,size:0,color:'FFFFFF'},noB={top:nb,bottom:nb,left:nb,right:nb,insideHorizontal:nb,insideVertical:nb};
   const tx=(t,x={})=>new d.TextRun({text:t,bold:x.b,size:x.s||sz,color:x.c,font});
-  const pp=(t,x={})=>String(t||'').split('\n').map(l=>new d.Paragraph({spacing:{after:x.after==null?60:x.after},alignment:x.al,children:[tx(l,x)]}));
+  const pp=(t,x={})=>String(t||'').split('\n').map(l=>new d.Paragraph({keepNext:x.kn?true:undefined,keepLines:x.kn?true:undefined,spacing:{after:x.after==null?60:x.after},alignment:x.al,children:[tx(l,x)]}));
   const cell=(kids,w,x={})=>new d.TableCell({width:{size:w,type:d.WidthType.DXA},columnSpan:x.span,shading:x.fill?{type:d.ShadingType.CLEAR,fill:x.fill,color:'auto'}:undefined,margins:{top:60,bottom:60,left:110,right:110},verticalAlign:x.va,children:kids});
   const row=cs=>new d.TableRow({cantSplit:true,children:cs});
   const table=(rows,cols,b)=>new d.Table({width:{size:W,type:d.WidthType.DXA},columnWidths:cols,borders:b||borders,rows});
@@ -402,11 +420,19 @@ async function generar0(){
     ps.forEach(p=>arows.push(row([cell(pp(p.cargo||''),2900),cell(pp(p.nombre),4972),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)])))});
   kids.push(table([hdr,...arows],[2900,4972,1200]));
   kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
+  if(F.ordPrev){const prev=ordenesObraSync(o.id).filter(x=>x.numero<a.numero&&(!x.ej||x.ej.actaId===a.id));
+    if(prev.length){kids.push(title('SEGUIMIENTO DE ÓRDENES DE ACTAS ANTERIORES'));
+      const ph=row([cell(pp('Acta',{b:true,c:fc}),1500,{fill}),cell(pp('Orden',{b:true,c:fc}),5972,{fill}),cell(pp('Estado',{b:true,c:fc,al:AL.CENTER}),1600,{fill})]);
+      kids.push(table([ph,...prev.map(x=>row([cell(pp(`Nº ${x.numero} · ${fmtC(x.fecha)}`,{s:sz-2}),1500),cell(pp(`${x.idx}. ${capitalizar(x.t)}`,{s:sz-2}),5972),cell(pp(x.ej?'Ejecutada':'Pendiente',{b:!x.ej,al:AL.CENTER,s:sz-2}),1600)]))],[1500,5972,1600]))}}
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
-  const ords=a.ordenes.filter(x=>x.trim());
-  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${capitalizar(t)}`,{after:100,al:AL.JUSTIFIED})));else kids.push(...pp('Sin órdenes en esta visita.'));
+  const ords=a.ordenes.map(x=>String(x.t||'')).filter(x=>x.trim());
+  if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${capitalizar(t)}`,{after:100,al:AL.JUSTIFIED,kn:i===ords.length-1})));else kids.push(...pp('Sin órdenes en esta visita.',{kn:true}));
   kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${(o.lugar||'').trim()||'__________'}, a ${fmtL(a.fecha)}`)]}));
-  kids.push(new d.Paragraph({spacing:{before:1400},children:[tx('Fdo: '+(st.firmante||''),{b:true})]}));
+  const extF=GRUPOS.flatMap(g=>ordenar(g,o.personas.filter(p=>p.grupo===g.k))).filter(p=>(a.firmantes||[]).includes(p.id)&&a.asistentes.includes(p.id));
+  if(!extF.length)kids.push(new d.Paragraph({spacing:{before:1400},children:[tx('Fdo: '+(st.firmante||''),{b:true})]}));
+  else{const sg=[{n:'Fdo: '+(st.firmante||''),c:''},...extF.map(p=>({n:'Fdo: '+p.nombre,c:p.cargo||''}))],cw=Math.floor(W/2),rs=[];
+    for(let i=0;i<sg.length;i+=2)rs.push(new d.TableRow({cantSplit:true,children:[0,1].map(j=>{const x=sg[i+j];return x?cell([new d.Paragraph({keepNext:i+2<sg.length,spacing:{before:1100,after:0},children:[tx(x.n,{b:true})]}),...(x.c?[new d.Paragraph({spacing:{after:0},children:[tx(x.c,{s:sz-2,c:'555555'})]})]:[])],cw):cell([new d.Paragraph('')],cw)})}));
+    kids.push(table(rs,[cw,cw],noB))}
   const n=+F.porFila===2?2:1,colW=Math.floor(W/n),maxW=Math.floor(colW/15)-16,maxH=Math.round((+F.alto||9.5)*37.8);
   const gal=(list,ttl,doc)=>{
     if(!list.length)return;kids.push(title(ttl,true));const rows=[];
@@ -442,7 +468,46 @@ async function generar0(){
   if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);await autoCopia(true);alert('✔ Guardado en: '+ruta);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
+async function generarHoja(){window.__dirOk=DIR?await permisoDir():false;
+  try{if(typeof docx==='undefined')await loadDocx();await hoja0()}catch(e){alert('Error al generar: '+(e&&e.message||e))}}
+async function hoja0(){
+  const o=O(),st=S.studio,F=S.fmt,d=docx,W=9072,font=F.font,sz=Math.round(F.size*2),AL=d.AlignmentType;
+  const items=ordenesObraSync(o.id);if(!items.length){alert('Todavía no hay órdenes en las actas de esta obra.');return}
+  const fill=(o.color||'#d9d9d9').replace('#','').toUpperCase();
+  const lum=parseInt(fill.slice(0,2),16)*.299+parseInt(fill.slice(2,4),16)*.587+parseInt(fill.slice(4,6),16)*.114,fc=lum<140?'FFFFFF':'000000';
+  const bd={style:d.BorderStyle.SINGLE,size:4,color:'8C8C8C'},borders={top:bd,bottom:bd,left:bd,right:bd,insideHorizontal:bd,insideVertical:bd};
+  const nb={style:d.BorderStyle.NONE,size:0,color:'FFFFFF'},noB={top:nb,bottom:nb,left:nb,right:nb,insideHorizontal:nb,insideVertical:nb};
+  const tx=(t,x={})=>new d.TextRun({text:t,bold:x.b,size:x.s||sz,color:x.c,font});
+  const pp=(t,x={})=>String(t||'').split('\n').map(l=>new d.Paragraph({spacing:{after:x.after==null?60:x.after},alignment:x.al,children:[tx(l,x)]}));
+  const cell=(kids,w,x={})=>new d.TableCell({width:{size:w,type:d.WidthType.DXA},columnSpan:x.span,shading:x.fill?{type:d.ShadingType.CLEAR,fill:x.fill,color:'auto'}:undefined,margins:{top:60,bottom:60,left:110,right:110},verticalAlign:x.va,children:kids});
+  const row=(cs,hdr)=>new d.TableRow({cantSplit:true,tableHeader:!!hdr,children:cs});
+  const table=(rows,cols,b)=>new d.Table({width:{size:W,type:d.WidthType.DXA},columnWidths:cols,borders:b||borders,rows});
+  const hoy=new Date().toISOString().slice(0,10),pend=items.filter(x=>!x.ej).length,kids=[];
+  kids.push(new d.Paragraph({alignment:AL.CENTER,spacing:{before:120,after:200},children:[tx('HOJA DE SEGUIMIENTO DE ÓRDENES',{b:true,s:sz+6})]}));
+  const c1=1950;
+  kids.push(table([['EXPEDIENTE',o.expediente],['OBRA',o.obra],['SITUACIÓN',o.situacion],['LICENCIA',o.licencia],['FECHA DE EMISIÓN',fmtC(hoy)],['ESTADO',`${pend} pendiente${pend!==1?'s':''} de ${items.length}`]].map(([k,v])=>row([cell(pp(k,{b:true,c:fc}),c1,{fill}),cell(pp(v||''),W-c1)])),[c1,W-c1]));
+  kids.push(new d.Paragraph({spacing:{after:120},children:[]}));
+  const cw=[1500,5372,2200];
+  const h=row([cell(pp('Acta',{b:true,c:fc}),cw[0],{fill}),cell(pp('Orden',{b:true,c:fc}),cw[1],{fill}),cell(pp('Ejecutada',{b:true,c:fc,al:AL.CENTER}),cw[2],{fill})],true);
+  kids.push(table([h,...items.map(x=>row([
+    cell([...pp(`Nº ${x.numero}`,{b:true,after:0}),...pp(fmtC(x.fecha),{s:sz-2,after:0})],cw[0]),
+    cell(pp(`${x.idx}. ${capitalizar(x.t)}`,{al:AL.JUSTIFIED}),cw[1]),
+    cell([...pp(x.ej?'☒':'☐',{al:AL.CENTER,s:sz+4,after:0}),...(x.ej?pp(fmtC(x.ej.fecha)+(x.ej.acta?' · acta '+x.ej.acta:''),{s:sz-3,al:AL.CENTER,after:0}):[])],cw[2])]))],cw));
+  const lh=55,b64=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
+  const img=(u,w,hh)=>new d.ImageRun({data:b64(u),type:'png',transformation:{width:Math.round(lh*w/hh),height:lh}});
+  const leftLogo=()=>st.logo?[new d.Paragraph({spacing:{after:0},indent:{left:-110},children:[img(st.logo,st.lw,st.lh)]})]:[new d.Paragraph('')];
+  const rightLogos=()=>{const rr=[];(o.logos||[]).forEach((l,i)=>{if(i)rr.push(new d.TextRun({text:'     '}));rr.push(img(l.data,l.w,l.h))});return [new d.Paragraph({alignment:AL.RIGHT,indent:{right:-110},spacing:{after:0},children:rr})]};
+  const hw=Math.floor(W/2),sp=new d.Paragraph({spacing:{after:0},children:[]});
+  const hdrD=new d.Header({children:[table([row([cell(leftLogo(),hw),cell(rightLogos(),hw)])],[hw,hw],noB),sp]});
+  const contacto=[st.nombre,...String(st.lineas||'').split('\n')].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');
+  const foot=()=>new d.Footer({children:[new d.Paragraph({alignment:AL.CENTER,spacing:{after:0},children:[new d.TextRun({text:contacto,size:sz-4,font,color:'666666'})]}),
+    new d.Paragraph({alignment:AL.CENTER,children:[new d.TextRun({size:sz-4,font,color:'666666',children:[`Hoja de órdenes · ${o.expediente||''} · Página `,d.PageNumber.CURRENT,' de ',d.PageNumber.TOTAL_PAGES]})]})]});
+  const doc=new d.Document({styles:{default:{document:{run:{font,size:sz}}}},sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1417,right:1417,header:400,footer:400}}},headers:{default:hdrD},footers:{default:foot()},children:kids}]});
+  const blob=await d.Packer.toBlob(doc);const name=`Ordenes_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`,file=new File([blob],name,{type:blob.type});
+  if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);alert('✔ Guardado en: '+ruta);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Hoja de órdenes · '+(o.expediente||''),text:'Hoja de órdenes · '+(o.obra||'')});return}catch(e){if(e.name==='AbortError')return}}
+  dl(blob,name)}
 window.addEventListener('unhandledrejection',e=>alert('Error: '+(e.reason&&e.reason.message||e.reason)));
-(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();await migrarA();render();sincronizar(true);
+(async()=>{try{DIR=await kvGet('dir')||null}catch(_){DIR=null}S=await kvGet('state')||{studio:{nombre:'',lineas:'',firmante:'',logo:null},obras:[],actas:[]};norm();await migrarA();await rellenarOrds();render();sincronizar(true);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')})();
 </script></body></html>
