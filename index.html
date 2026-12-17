@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false,ordPrev:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='2.2',FECHA_V='17/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='2.3',FECHA_V='17/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -252,7 +252,7 @@ function vAjustes(){const s=S.studio,f=S.fmt;
   <label>Tamaño del texto (pt)</label><select data-t="f" data-k="size">${opts([9,9.5,10,10.5,11,12],f.size)}</select>
   <label>Fotos por fila</label><select data-t="f" data-k="porFila">${opts([1,2],f.porFila)}</select>
   <label>Alto máximo de cada foto (cm)</label><input type="number" step="0.5" min="4" max="22" data-t="f" data-k="alto" value="${esc(f.alto)}">
-  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="ordPrev" ${f.ordPrev?'checked':''}>Incluir en el acta el seguimiento de las órdenes de actas anteriores</label>
+  <label class="chk" style="border:0"><input type="checkbox" data-t="f" data-k="ordPrev" ${f.ordPrev?'checked':''}>Incluir en el acta el apartado «Órdenes de actas anteriores» (ejecutadas y pendientes), después de las órdenes</label>
   <p class="mut">Con 9,5 cm caben dos fotos por página. Con más alto, las fotos son mayores pero van una por página. El color del sombreado se elige en cada obra.</p></div>
   <div class="card"><h3>Carpeta de guardado</h3>${hasDir?`<p class="mut">${DIR?'Carpeta actual: <b>'+esc(DIR.name)+'</b>. Los Word se guardan aquí automáticamente.':'Sin carpeta elegida: los Word se comparten con el menú de Android.'}</p>
   <button onclick="elegirCarpeta()">📁 ${DIR?'Cambiar carpeta':'Elegir o crear carpeta'}</button>${DIR?'<button class="sec" onclick="quitarCarpeta()">Quitar</button>':''}
@@ -420,13 +420,13 @@ async function generar0(){
     ps.forEach(p=>arows.push(row([cell(pp(p.cargo||''),2900),cell(pp(p.nombre),4972),cell(pp(a.asistentes.includes(p.id)?'X':'',{b:true,al:AL.CENTER}),1200)])))});
   kids.push(table([hdr,...arows],[2900,4972,1200]));
   kids.push(title('OBSERVACIONES'));kids.push(...pp(capitalizar(a.observaciones||''),{after:100,al:AL.JUSTIFIED}));
-  if(F.ordPrev){const prev=ordenesObraSync(o.id).filter(x=>x.numero<a.numero&&(!x.ej||x.ej.actaId===a.id));
-    if(prev.length){kids.push(title('SEGUIMIENTO DE ÓRDENES DE ACTAS ANTERIORES'));
-      const ph=row([cell(pp('Acta',{b:true,c:fc}),1500,{fill}),cell(pp('Orden',{b:true,c:fc}),5972,{fill}),cell(pp('Estado',{b:true,c:fc,al:AL.CENTER}),1600,{fill})]);
-      kids.push(table([ph,...prev.map(x=>row([cell(pp(`Nº ${x.numero} · ${fmtC(x.fecha)}`,{s:sz-2}),1500),cell(pp(`${x.idx}. ${capitalizar(x.t)}`,{s:sz-2}),5972),cell(pp(x.ej?'Ejecutada':'Pendiente',{b:!x.ej,al:AL.CENTER,s:sz-2}),1600)]))],[1500,5972,1600]))}}
   kids.push(title('ÓRDENES Y DETERMINACIONES'));
   const ords=a.ordenes.map(x=>String(x.t||'')).filter(x=>x.trim());
   if(ords.length)ords.forEach((t,i)=>kids.push(...pp(`${i+1}. ${capitalizar(t)}`,{after:100,al:AL.JUSTIFIED,kn:i===ords.length-1})));else kids.push(...pp('Sin órdenes en esta visita.',{kn:true}));
+  if(F.ordPrev){const prev=ordenesObraSync(o.id).filter(x=>x.numero<a.numero&&(!x.ej||x.ej.actaId===a.id));
+    if(prev.length){kids.push(title('ÓRDENES DE ACTAS ANTERIORES'));
+      const ph=row([cell(pp('Acta',{b:true,c:fc}),1500,{fill}),cell(pp('Orden',{b:true,c:fc}),5972,{fill}),cell(pp('Estado',{b:true,c:fc,al:AL.CENTER}),1600,{fill})]);
+      kids.push(table([ph,...prev.map(x=>row([cell(pp(`Nº ${x.numero} · ${fmtC(x.fecha)}`,{s:sz-2}),1500),cell(pp(`${x.idx}. ${capitalizar(x.t)}`,{s:sz-2}),5972),cell(pp(x.ej?'Ejecutada':'Pendiente',{b:!x.ej,al:AL.CENTER,s:sz-2}),1600)]))],[1500,5972,1600]))}}
   kids.push(new d.Paragraph({keepNext:true,spacing:{before:360,after:60},children:[tx(`En ${(o.lugar||'').trim()||'__________'}, a ${fmtL(a.fecha)}`)]}));
   const nn=z=>String(z||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(),mi=nn(st.firmante);
   const asis=GRUPOS.flatMap(g=>ordenar(g,o.personas.filter(p=>p.grupo===g.k))).filter(p=>a.asistentes.includes(p.id));
