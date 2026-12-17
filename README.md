@@ -10,8 +10,9 @@ PWA para redactar actas de obra desde el móvil o el ordenador: datos de obra, f
 - Adjunta fotos desde la cámara o la galería.
 - Permite marcar las fotos (mano alzada, flecha, círculo, recuadro) y hacer ráfagas de fotos.
 - Lleva el seguimiento de las órdenes de todas las actas: recordatorio de las pendientes en cada acta nueva y hoja de órdenes con casilla de ejecutada.
+- Muestra una vista previa en pantalla del acta antes de generar el Word.
 - Exporta cada acta a .docx y la guarda en la carpeta compartida.
-- Funciona sin conexión una vez instalada. Solo la generación del Word (acta u hoja de órdenes) necesita internet, para cargar la librería.
+- Funciona sin conexión una vez instalada. Solo la generación del Word (acta u hoja de órdenes) y la vista previa necesitan internet, para cargar las librerías.
 - Sincroniza con una carpeta (OneDrive / Intercambio) para trabajar en móvil y ordenador.
 
 ## Cómo funciona
@@ -21,6 +22,9 @@ No hay cuenta ni servidor propio. La app se descarga desde GitHub Pages y todos 
 
 ### Obras y actas
 Una **obra** (expediente) reúne los datos comunes: promotor, dirección facultativa, contratista, logos y formato. Cada **acta** pertenece a una obra, lleva su número correlativo y contiene fecha, asistentes, firmantes, observaciones, órdenes, fotos y firmas. La app mantiene un contador por obra para numerar las actas.
+
+### Vista previa
+El botón **Vista previa** genera el Word del acta y lo muestra en pantalla, a ancho completo y con zoom, sin guardar ni descargar nada. Desde la vista previa se puede cerrar o generar el Word. Es una representación aproximada: el aspecto exacto es el del archivo .docx abierto en Word.
 
 ### Carga ligera
 La lista de obras y actas es solo un índice. Los datos completos de cada acta se cargan al abrirla y se guardan por separado. Así la app arranca rápido aunque haya muchas actas con fotos.
@@ -34,7 +38,7 @@ Cada orden guarda su estado (pendiente o ejecutada, con fecha y, si procede, el 
 - La tarjeta **Hoja de órdenes** de la obra lista todas las órdenes con su referencia (acta, fecha y número) y permite marcarlas en cualquier momento.
 - Inicio muestra cuántas órdenes tiene pendientes cada obra.
 - **Generar hoja de órdenes (Word)** crea `Ordenes_EXPEDIENTE.docx` con una tabla de seguimiento (`[   ]` pendiente, `[ X ]` ejecutada con su fecha).
-- Opcional (Ajustes → Formato del Word): incluir en el acta una tabla con el estado de las órdenes de actas anteriores.
+- Opcional (Ajustes → Formato del Word): incluir en el acta, después de «Órdenes y determinaciones», el apartado **Órdenes de actas anteriores**, con una tabla de las pendientes y de las ejecutadas en esa visita. Las ejecutadas dejan de aparecer en las actas siguientes.
 
 La lista de actas guarda también el texto y el estado de las órdenes, de modo que la hoja se muestra sin abrir cada acta. Las actas anteriores a la versión 2.1 se convierten solas al formato nuevo.
 
@@ -73,6 +77,12 @@ En Chrome, abre la dirección y pulsa **Instalar** en la barra de direcciones (o
 | `guia.pdf` | Guía de uso (botón ? de la app) |
 
 ## Historial de versiones
+### v2.3 (17/12/2026)
+- El apartado opcional de órdenes de actas anteriores pasa a ir después de «Órdenes y determinaciones» y se llama «Órdenes de actas anteriores». Incluye las pendientes y las ejecutadas en esa visita.
+
+### v2.2 (17/12/2026)
+- Vista previa en pantalla del acta antes de generar el Word.
+
 ### v2.1 (15/12/2026)
 - Varios firmantes por acta (casilla «firma» en cada asistente), en dos columnas en el pie del Word.
 - El cargo del firmante de Ajustes se toma de la lista de asistentes.
@@ -92,4 +102,4 @@ En Chrome, abre la dirección y pulsa **Instalar** en la barra de direcciones (o
 
 ## Autor y licencia
 © 2026 Javier Peña Alcalde. Licencia MIT.
-Usa [docx](https://github.com/dolanmiu/docx) (MIT) para generar el Word.
+Usa [docx](https://github.com/dolanmiu/docx) (MIT) para generar el Word y [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache-2.0) para la vista previa.
