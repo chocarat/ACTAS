@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false,ordPrev:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='2.1',FECHA_V='15/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='2.2',FECHA_V='17/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -241,7 +241,7 @@ function vActa(){const a=A(),o=obraOf(a);
   ${a.fotos.map((f,i)=>`<div class="ph"><img src="${f.data}"><div class="f"><input type="text" id="pie${i}" placeholder="Pie de foto" value="${esc(f.pie)}" oninput="A().fotos[${i}].pie=this.value;save()"><button class="sec" onclick="dictar('pie${i}')">🎤 Dictar pie</button><label class="chk" style="border:0"><input type="checkbox" ${f.doc?'checked':''} onchange="A().fotos[${i}].doc=this.checked;save()">Esquema/documento (va al final)</label>
   <button onclick="editFoto(${i})">✏ Marcar</button>${f.orig?`<button class="sec" onclick="restFoto(${i})">↺ Original</button>`:''}<button class="sec" onclick="moveFoto(${i},-1)">↑</button><button class="sec" onclick="moveFoto(${i},1)">↓</button><button class="red" onclick="delFoto(${i})">✕</button></div></div>`).join('')}</div>
   <button class="red" onclick="delActa()">Borrar acta</button>
-  <div class="bar"><button class="big" onclick="generar()">Generar Word</button></div>`}
+  <div class="bar" style="display:flex;gap:8px"><button class="sec" style="flex:1;width:auto;margin:0;padding:15px 8px;font-size:17px" onclick="vistaPrevia()">👁 Vista previa</button><button id="bgen" style="flex:1;width:auto;margin:0;padding:15px 8px;font-size:17px" onclick="generar()">Generar Word</button></div>`}
 function vAjustes(){const s=S.studio,f=S.fmt;
   return `<div class="card"><h3>Estudio</h3><label>Nombre (pie de página)</label><input type="text" data-t="s" data-k="nombre" value="${esc(s.nombre)}">
   <label>Líneas de contacto (dirección, teléfono, email…; van en el pie)</label><textarea data-t="s" data-k="lineas">${esc(s.lineas)}</textarea>
@@ -387,7 +387,7 @@ const capitalizar=fin;
 const fmtC=f=>f?f.split('-').reverse().join('/'):'';
 function loadScript(u){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>ko(new Error('No se pudo cargar '+u));document.head.appendChild(s)})}
 async function loadDocx(){for(const u of ['https://unpkg.com/docx@9/dist/index.iife.js','https://cdn.jsdelivr.net/npm/docx@9/dist/index.iife.js']){try{await loadScript(u);if(typeof docx!=='undefined')return}catch(_){}}throw new Error('No se pudo cargar la librería docx (¿sin conexión?)')}
-async function generar(){const b=document.querySelector('.bar button');const t=b.textContent;b.textContent='Generando…';
+async function generar(){const b=document.getElementById('bgen')||document.querySelector('.bar button');const t=b.textContent;b.textContent='Generando…';
   window.__dirOk=DIR?await permisoDir():false;
   try{if(typeof docx==='undefined')await loadDocx();await generar0()}catch(e){alert('Error al generar: '+(e&&e.message||e)+'\n'+((e&&e.stack)||'').slice(0,300))}
   b.textContent=t}
@@ -467,11 +467,31 @@ async function generar0(){
   const doc=new d.Document({styles:{default:{document:{run:{font,size:sz}}}},sections:[{properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1417,right:1417,header:400,footer:400}}},headers:{default:hOther(),first:hFirst()},footers:{default:foot(),first:foot()},children:kids}]});
   const blob=await d.Packer.toBlob(doc);
   const name=`Acta-${String(a.numero).padStart(3,'0')}_${(o.expediente||'obra').replace(/[^\w.-]+/g,'_')}.docx`;
+  if(window.__prevMode){window.__prevMode=false;return{blob,name}}
   const file=new File([blob],name,{type:blob.type});
   if(DIR&&window.__dirOk){try{await volcarPendientes()}catch(_){}}
   if(DIR&&window.__dirOk){try{const ruta=await guardarEnCarpeta(blob,name,o);await autoCopia(true);alert('✔ Guardado en: '+ruta);return}catch(e){alert('No se pudo guardar en la carpeta ('+(e.message||e)+'). Se usará Compartir.')}}
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:`Acta nº ${a.numero} · ${o.expediente||''}`,text:`Acta nº ${a.numero} · ${o.expediente||''} · ${o.obra||''}`});return}catch(e){if(e.name==='AbortError')return}}
   dl(blob,name)}
+async function loadPrev(){if(window.__dp)return window.__dp;const lib=window.docx;
+  try{if(typeof JSZip==='undefined'){for(const u of ['https://unpkg.com/jszip@3/dist/jszip.min.js','https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js']){try{await loadScript(u);if(typeof JSZip!=='undefined')break}catch(_){}}}
+    for(const u of ['https://unpkg.com/docx-preview@0.3/dist/docx-preview.min.js','https://cdn.jsdelivr.net/npm/docx-preview@0.3/dist/docx-preview.min.js']){try{await loadScript(u);if(window.docx&&window.docx.renderAsync)break}catch(_){}}
+    const P=window.docx;if(!P||!P.renderAsync)throw new Error('No se pudo cargar el visor (¿sin conexión?)');window.__dp=P;return P}
+  finally{window.docx=lib}}
+async function vistaPrevia(){const b=document.querySelector('.bar button');const t=b.textContent;b.textContent='Preparando…';
+  try{if(typeof docx==='undefined')await loadDocx();window.__prevMode=true;const r=await generar0();window.__prevMode=false;
+    const P=await loadPrev();const old=document.getElementById('prev');if(old)old.remove();
+    const ov=document.createElement('div');ov.id='prev';ov.style.cssText='position:fixed;inset:0;z-index:70;background:#8a8f98;display:flex;flex-direction:column';
+    ov.innerHTML='<div style="display:flex;gap:8px;padding:8px;background:#222;align-items:center"><span style="color:#fff;flex:1;font-size:15px">Vista previa (aproximada)</span><button class="sec" id="pvx" style="margin:0">✕ Cerrar</button><button id="pvg" style="margin:0">Generar Word</button></div><div id="pvs" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom"><div id="pvc"></div></div>';
+    document.body.appendChild(ov);
+    const c=ov.querySelector('#pvc');
+    await P.renderAsync(r.blob,c,null,{inWrapper:true,breakPages:true,ignoreWidth:false,ignoreHeight:false,renderHeaders:true,renderFooters:true,useBase64URL:true});
+    const w=c.querySelector('section.docx'),pw=w?w.offsetWidth:794,k=Math.min(1,(ov.clientWidth-8)/(pw+8));c.style.zoom=k;
+    const wr=c.querySelector('.docx-wrapper');if(wr){wr.style.padding='4px 0 0';wr.style.background='transparent'}
+    ov.querySelector('#pvx').onclick=()=>ov.remove();
+    ov.querySelector('#pvg').onclick=()=>{ov.remove();generar()}}
+  catch(e){window.__prevMode=false;alert('Error en la vista previa: '+(e&&e.message||e))}
+  b.textContent=t}
 async function generarHoja(){window.__dirOk=DIR?await permisoDir():false;
   try{if(typeof docx==='undefined')await loadDocx();await hoja0()}catch(e){alert('Error al generar: '+(e&&e.message||e))}}
 async function hoja0(){
