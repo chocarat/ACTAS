@@ -64,7 +64,7 @@ const FONTS=['Arial','Calibri','Cambria','Times New Roman','Verdana','Tahoma','G
 const FMT0={font:'Arial',size:10,porFila:1,alto:9.5,subcarpeta:false,ordPrev:false};
 let DIR=null;
 const hasDir=typeof window.showDirectoryPicker==='function';
-const VERSION='2.3',FECHA_V='17/12/2026',AUTOR='Javier Peña Alcalde';
+const VERSION='2.4',FECHA_V='20/12/2026',AUTOR='Javier Peña Alcalde';
 const TITULO='ACTA DE VISITA DE LA DIRECCIÓN DE OBRA';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -265,6 +265,7 @@ function vAcerca(){return `<div class="card" style="text-align:center"><img src=
   <div class="card"><h3>Ayuda</h3><p>Guía de uso de la aplicación: instalación, ajustes, actas, fotos, copias de seguridad y problemas frecuentes.</p><a href="guia.pdf" target="_blank" rel="noopener" style="display:block;text-align:center;background:#1f4e79;color:#fff;padding:13px;border-radius:8px;text-decoration:none;font-size:16px">📖 Abrir la guía de uso (PDF)</a></div>
   <div class="card"><h3>Información</h3><p>Aplicación web para redactar actas de visita de obra desde el móvil y generar un documento Word con formato homogéneo (cabecera con logos, asistentes, observaciones, órdenes y fotos).</p>
   <p class="mut">Los datos se guardan únicamente en este dispositivo (navegador). No se envían a ningún servidor. Haz copias con Exportar JSON en Ajustes.</p></div>
+  <div class="card"><h3>Aviso</h3><p><b>Aviso.</b> Esta aplicación se ha creado para uso personal de su autor y se publica tal cual, sin garantía de ningún tipo. Quien la utilice lo hace bajo su exclusiva responsabilidad. El autor no responde de los daños, pérdidas de datos o perjuicios derivados de su uso, ni de la exactitud de los documentos que genera, que debe revisar y firmar el técnico competente. No sustituye al criterio profesional ni a la normativa aplicable.</p></div>
   <div class="card"><h3>Autor</h3><p>${esc(AUTOR)}</p><h3>Licencia</h3><p>© 2026 Javier Peña Alcalde. Licencia MIT: puedes usar, copiar, modificar y compartir esta aplicación, incluso con compañeros, conservando el aviso de copyright y de licencia. Se ofrece «tal cual», sin garantía.</p>
   <h3>Componentes de terceros</h3><p class="mut">docx (MIT) para generar el archivo Word. El anagrama del CSCAE del icono y los logos que añada cada usuario son propiedad de sus titulares y no quedan cubiertos por esta licencia.</p>
   <h3>Sitio</h3><p class="mut">https://chocarat.github.io/actas/</p></div>
